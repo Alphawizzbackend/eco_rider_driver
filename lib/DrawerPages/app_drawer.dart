@@ -15,6 +15,7 @@ import 'package:pristine_andaman_driver/DrawerPages/terms&condition/terms_and_co
 import 'package:pristine_andaman_driver/Theme/style.dart';
 import 'package:pristine_andaman_driver/utils/Session.dart';
 import 'package:pristine_andaman_driver/utils/colors.dart';
+import 'package:pristine_andaman_driver/utils/auth_session.dart';
 import 'package:pristine_andaman_driver/utils/common.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart';
 import 'package:pristine_andaman_driver/utils/new_utils/ui.dart';
@@ -92,12 +93,12 @@ class _AppDrawerState extends State<AppDrawer> {
         "user_id": curUserId.toString(),
       };
       var res = await http.get(
-        Uri.parse(baseUrl + "/get_setting"),
+        Uri.parse(baseUrl + "get_setting"),
       );
       Map response = jsonDecode(res.body);
+      if (!mounted) return;
       if (response['status']) {
         var data = response["data"];
-        print(data);
         setState(() {
           userNumber = data['driver_number'] ?? "";
           contactEmail = data['contact_email'] ?? "";
@@ -106,8 +107,8 @@ class _AppDrawerState extends State<AppDrawer> {
       } else {
         UI.setSnackBar(response['message'], context);
       }
-    } on TimeoutException catch (_) {
-      UI.setSnackBar("Something Went Wrong", context);
+    } catch (_) {
+      // Only fills the contact details; the menu works without them.
     }
   }
 
@@ -162,6 +163,11 @@ class _AppDrawerState extends State<AppDrawer> {
                                     height: 77,
                                     width: 77,
                                     fit: BoxFit.fill,
+                                    errorBuilder:
+                                        (context, error, stackTrace) => Icon(
+                                            Icons.person,
+                                            color: Colors.white,
+                                            size: 56),
                                     colorBlendMode: profileStatus == "0"
                                         ? BlendMode.hardLight
                                         : BlendMode.color,
@@ -172,7 +178,8 @@ class _AppDrawerState extends State<AppDrawer> {
                                 ),
                               ),
                               SizedBox(width: 10),
-                              Column(
+                              Expanded(
+                                  child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Container(
@@ -183,6 +190,7 @@ class _AppDrawerState extends State<AppDrawer> {
                                         style: theme.textTheme.headlineSmall!
                                             .copyWith(color: Colors.white)),
                                   ),
+                                  UnverifiedBadge(isVerified),
                                   Row(
                                     children: [
                                       // Container(
@@ -195,9 +203,13 @@ class _AppDrawerState extends State<AppDrawer> {
                                       //       color: Colors.white,
                                       //     )),
                                       SizedBox(width: 2),
-                                      Text(mobile,
-                                          style: theme.textTheme.bodySmall!
-                                              .copyWith(color: Colors.white)),
+                                      Flexible(
+                                        child: Text(mobile,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall!
+                                                .copyWith(color: Colors.white)),
+                                      ),
                                       SizedBox(width: 10),
                                       Icon(
                                         Icons.star_border,
@@ -240,7 +252,7 @@ class _AppDrawerState extends State<AppDrawer> {
                                   //   ),
                                   // ),
                                 ],
-                              )
+                              ))
                             ],
                           ),
                         ),
@@ -316,7 +328,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     ),
                   ),
                   leading: Icon(Icons.location_on_outlined,
-                      color: Color(0xffF36B21)),
+                      color: Color(0xFFF25019)),
                   */ /*   trailing: Text("₹500",style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
@@ -342,7 +354,7 @@ class _AppDrawerState extends State<AppDrawer> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  leading: Icon(Icons.star, color: Color(0xffF36B21)),
+                  leading: Icon(Icons.star, color: Color(0xFFF25019)),
 
                   onTap: () async {
                     //Navigator.pop(context);
@@ -401,7 +413,7 @@ class _AppDrawerState extends State<AppDrawer> {
                   if (result != null) {
                     widget.onResult(result);
                   }
-                  Navigator.pop(context);
+                  if (mounted) Navigator.pop(context);
                 }),
                 // buildListTile(
                 //   context,
@@ -447,7 +459,7 @@ class _AppDrawerState extends State<AppDrawer> {
                   if (result != null) {
                     widget.onResult(result);
                   }
-                  Navigator.pop(context);
+                  if (mounted) Navigator.pop(context);
                 }),
                 /*buildListTile(context, Icons.history, "Intercity", () async {
                   //    Navigator.pop(context);
@@ -472,7 +484,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     ),
                   ),
                   leading: Icon(Icons.location_on_outlined,
-                      color: Color(0xffF36B21)),
+                      color: Color(0xFFF25019)),
 
                   onTap: () async {
                     //  Navigator.pop(context);
@@ -500,7 +512,7 @@ class _AppDrawerState extends State<AppDrawer> {
                   if (result != null) {
                     widget.onResult(result);
                   }
-                  Navigator.pop(context);
+                  if (mounted) Navigator.pop(context);
                   /*Navigator.popAndPushNamed(context, PageRoutes.reviewsPage);*/
                 }),
 
@@ -514,7 +526,7 @@ class _AppDrawerState extends State<AppDrawer> {
                   if (result != null) {
                     widget.onResult(result);
                   }
-                  Navigator.pop(context);
+                  if (mounted) Navigator.pop(context);
                   /*Navigator.popAndPushNamed(context, PageRoutes.reviewsPage);*/
                 }),
 
@@ -564,6 +576,10 @@ class _AppDrawerState extends State<AppDrawer> {
                     ),
                   ),
                   leading: Icon(Icons.qr_code, color: MyColorName.blackTemp),
+                  trailing: Icon(
+                    Icons.navigate_next_outlined,
+                    size: 30,
+                  ),
                   onTap: () async {
                     //Navigator.pop(context);
                     var result = await Navigator.push(
@@ -574,7 +590,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     if (result != null) {
                       widget.onResult(result);
                     }
-                    Navigator.pop(context);
+                    if (mounted) Navigator.pop(context);
                   },
                 ),
                 // ListTile(
@@ -651,7 +667,7 @@ class _AppDrawerState extends State<AppDrawer> {
                           title: Text("Log Out"
                               // getTranslated(context, "Logout")!
                               ),
-                          content: Text("Do you want to Logout ?"
+                          content: Text("Do you want to log out?"
                               // getTranslated(context, "Doyouwanttologout")!
                               ),
                           actions: <Widget>[
@@ -820,23 +836,25 @@ class _AppDrawerState extends State<AppDrawer> {
     var headers = {
       'Cookie': 'ci_session=75ee9527542eb2e2df46e91ccbae66763cdd828e'
     };
-    var request = http.MultipartRequest(
-        'POST',
-        Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/Authentication/delete_driver'));
+    var request = http.MultipartRequest('POST',
+        Uri.parse('${serverRoot}api/driver/Authentication/delete_driver'));
     request.fields.addAll({'user_id': curUserId.toString()});
-    print("driver id in delete account ${request.fields}");
     request.headers.addAll(headers);
     http.StreamedResponse response = await request.send();
-    if (response.statusCode == 200) {
-      print(await response.stream.bytesToString());
-      Fluttertoast.showToast(msg: "Driver Delete Succesfully");
+    final String body = await response.stream.bytesToString();
+    if (!mounted) return;
+    if (response.statusCode == 200 && jsonDecode(body)['status'] == true) {
+      await App.init();
+      await AuthSession.clear();
+      App.localStorage.clear();
+      Fluttertoast.showToast(msg: "Account deleted successfully");
+      if (!mounted) return;
       Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (context) => LoginPage()),
           (route) => false);
     } else {
-      print(response.reasonPhrase);
+      UI.setSnackBar('Something Went Wrong', context);
     }
   }
 

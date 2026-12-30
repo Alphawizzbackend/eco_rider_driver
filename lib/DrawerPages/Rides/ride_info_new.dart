@@ -8,7 +8,6 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 import 'package:path/path.dart' as path;
 import 'package:pristine_andaman_driver/Model/my_ride_model.dart';
 import 'package:pristine_andaman_driver/Model/reason_model.dart';
@@ -48,22 +47,15 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
   File? endMeterImg;
   List<XFile> uploadedImages = [];
 
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   Future<bool> onWill() async {
-    DateTime now = DateTime.now();
-    print(widget.model.bookingType.toString());
-    if (widget.model.acceptReject == "3" ||
-        !(widget.model.bookingType).toString().contains("Point")) {
-      Navigator.pop(context);
-    } else {
-      if (currentBackPressTime == null ||
-          now.difference(currentBackPressTime!) > Duration(seconds: 2)) {
-        currentBackPressTime = now;
-        Common().toast("Can't Exit");
-        return Future.value(false);
-      }
-      exit(1);
-    }
-    return Future.value();
+    // Same as the back arrow of the title bar.
+    Navigator.pop(context, true);
+    return false;
   }
 
   ApiBaseHelper apiBase = new ApiBaseHelper();
@@ -83,38 +75,12 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
     if (isNetwork) {
       try {
         Map data;
-        String ExtraTime = getExtraTime();
-        String dropTime = widget.model.dropTime.toString();
-        String dropDate = widget.model.dropDate.toString();
-
-        String dateTimeString = "$dropDate $dropTime";
-        print("Parsing: $dateTimeString");
-
-        // Your drop time as a string (in 24-hour format)
-        DateTime dropDateTime = DateTime.parse(dateTimeString);
-
-        // Assume the current time
-        DateTime currentTime = DateTime.now();
-
-        // Parse the drop time string into a DateTime object
-        DateTime formattedTime =
-            DateFormat("yyyy-MM-dd HH:mm:ss").parse(dateTimeString);
-
-        print('dateTimeString: $dateTimeString');
-        print('formattedTime: $formattedTime');
-
-        if (formattedTime.isAfter(currentTime)) {
-          ExtraTime = getExtraTime();
-        } else {
-          ExtraTime = "0";
-        }
-
         data = {
           "driver_id": curUserId,
           "accept_reject": status1.toString(),
           "booking_id": bookingId,
           "otp": otpController.text.toString(),
-          "extra_time": ExtraTime,
+          "extra_time": getExtraTime(),
           "parking_charges":
               parkingController.text == "0" || parkingController.text == 0
                   ? "0"
@@ -137,12 +103,9 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
               : stateChargeController.text,
         };
 
-        print("COMPLETE RIDE with charge para=== $data");
         // return;
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl1 + "payment/complete_ride_driver"), data);
-        print(response);
-        print(response);
         setState(() {
           acceptStatus = false;
         });
@@ -180,27 +143,19 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
     String dropTime = widget.model.dropTime.toString();
     String dropDate = widget.model.dropDate.toString();
 
-    print("dropTime: $dropTime");
-    print("dropDate: $dropDate");
-
     try {
       String dateTimeString = "$dropDate $dropTime";
-      print("Parsing: $dateTimeString");
 
       DateTime dropDateTime = DateTime.parse(dateTimeString);
-      print("Parsed dropDateTime: $dropDateTime");
 
       DateTime now = DateTime.now();
-      print("Now: $now");
 
       Duration difference = now.difference(dropDateTime);
-      print("Difference in minutes: ${difference.inMinutes / 60}");
 
       if (difference.isNegative) return "0";
 
-      return (difference.inMinutes / 60).toString();
+      return difference.inMinutes.toString();
     } catch (e) {
-      print("Date parsing failed: $e");
       return "0";
     }
   }
@@ -218,12 +173,10 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
           'booking_id': bookingId,
           'otp': otpController.text.toString(),
         });
-        print("Start Ride ==== ${request.fields}");
         var streamedResponse =
             await request.send().timeout(Duration(seconds: 60));
         var response = await http.Response.fromStream(streamedResponse);
         var jsonResponse = json.decode(response.body);
-        print(jsonResponse);
         setState(() {
           acceptStatus = false;
         });
@@ -235,7 +188,6 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
           await showImageDialog();
         } else {}
       } catch (e) {
-        print("startRideOtp error: $e");
         setState(() {
           saveStatus = true;
           acceptStatus = false;
@@ -290,42 +242,6 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
   // -------------------------
   // SUBMIT → MULTIPART API
   // -------------------------
-  uploadImages() async {
-    if (selectedImages.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please select at least 1 image")),
-      );
-      return;
-    }
-
-    setState(() => isLoading = true);
-
-    var request = http.MultipartRequest(
-      'POST',
-      Uri.parse("https://yourapi.com/upload"),
-    );
-
-    for (var img in selectedImages) {
-      request.files.add(await http.MultipartFile.fromPath(
-        'images[]',
-        img.path,
-      ));
-    }
-
-    var response = await request.send();
-    setState(() => isLoading = false);
-
-    if (response.statusCode == 200) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Upload successful")),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Upload failed")),
-      );
-    }
-  }
-
   // -------------------------
   // SHOW DIALOG
   // -------------------------
@@ -431,7 +347,6 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                         ? CircularProgressIndicator()
                         : ElevatedButton(
                             onPressed: () {
-                              print("asdadasdasda ${selectedImages.length}");
                               Navigator.pop(context);
                               // uploadImages();
                             },
@@ -1247,11 +1162,8 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
           "booking_id": bookingId,
           "reason": reasonList[indexReason].reason,
         };
-        print("cancel_ride Ride ==== $data");
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl1 + "payment/cancel_ride_user_driver"), data);
-        print(response);
-        print(response);
         setState(() {
           acceptStatus = false;
         });
@@ -1281,7 +1193,7 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
         var request = http.MultipartRequest(
           'POST',
           Uri.parse(
-              "https://developmentalphawizz.com/eco_rider/api/payment/update_booking_status_images"),
+              "${serverRoot}api/driver/Payment/update_booking_status_images"),
         );
         Map<String, String> headers = {
           "token": App.localStorage.getString("token").toString(),
@@ -1334,16 +1246,12 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
         //       contentType: MediaType('image', 'jpeg'),
         //     ),
         //   );
-        print("odo meter: " + request.toString());
         http.StreamedResponse res = await request.send();
-        print("This is response:" + res.toString());
         // setState(() {
         //   loading = false;
         // });
-        print("${res.statusCode}");
         if (res.statusCode == 200) {
           final respStr = await res.stream.bytesToString();
-          print("This is response:" + respStr.toString());
           Map data = jsonDecode(respStr.toString());
 
           if (data['status']) {
@@ -1382,12 +1290,9 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
         Map data;
         data = {"booking_id": bookingId, "driver_status": driverStatus};
 
-        print("COMPLETE RIDE === $data");
         // return;
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl1 + "payment/update_driver_booking_status"), data);
-        print(response);
-        print(response);
         setState(() {
           acceptStatus = false;
         });
@@ -1599,17 +1504,11 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
         data = {
           "type": "Driver",
         };
-        print("cancel_ride Reason ==== $data");
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl1 + "payment/cancel_ride_reason"), data);
-        print(response);
-        print(response);
         setState(() {
           acceptStatus = false;
         });
-        bool status = true;
-        String msg = response['message'];
-        setSnackbar(msg, context);
         if (response['status']) {
           for (var v in response['data']) {
             setState(() {
@@ -1629,7 +1528,6 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
   void initState() {
     // TODO: implement initState
     super.initState();
-    print("alsdfajklfjakfsd ${widget.complete}");
     getBookingDetail();
     WidgetsBinding.instance.addObserver(this);
     PushNotificationService pushNotificationService =
@@ -1637,17 +1535,10 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
             context: context,
             onResult: (result) {
               widget.updateIndex++;
-              print("result" + result);
               if (result == "update") {
-                setState(() {
-                  saveStatus = false;
-                });
-                getCurrentInfo();
+                getBookingDetail();
               } else if (result == "cancelled") {
-                setState(() {
-                  saveStatus = false;
-                });
-                getCurrentInfo();
+                getBookingDetail();
               }
             });
     pushNotificationService.initialise();
@@ -1713,7 +1604,6 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
       Map params = {
         "driver_id": curUserId,
       };
-      print("GET DRIVER BOOKING RIDE ====== $params");
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "Payment/get_driver_booking_ride"), params);
       if (mounted)
@@ -1757,8 +1647,6 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
 
       request.headers.addAll(headers);
 
-      print("GET SINGLE BOOKING DETAILS ====== $request");
-
       http.StreamedResponse response = await request.send();
 
       if (response.statusCode == 200) {
@@ -1767,10 +1655,8 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
         });
         // print(await response.stream.bytesToString());
         final str = await response.stream.bytesToString();
-        print("SINGLE BOOKING DETAILS RESPONSE ====== $str");
         setState(() {
           detailModel = SingleRideModel.fromJson(json.decode(str));
-          print('$imagePath');
         });
       } else {
         return null;
@@ -1792,28 +1678,25 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
         "driver_id": curUserId,
         "booking_id": widget.model.bookingId,
       };
-      print("GET BOOKING DETAILS ====== $params");
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "Payment/get_all_complete_single"), params);
       if (mounted)
         setState(() {
           saveStatus = true;
         });
-      if (response['status']) {
+      if (response['status'] == true) {
         var v = response["data"][0];
         if (mounted)
           setState(() {
             widget.model = MyRideModel.fromJson(v);
           });
-      } else {
-        if (mounted) {
-          setState(() {
-            condition = true;
-          });
+      } else if (mounted) {
+        setSnackbar(response['message'].toString(), context);
+        if (response['network_error'] != true) {
           Navigator.pop(context, true);
         }
       }
-    } on TimeoutException catch (_) {
+    } catch (_) {
       setSnackbar("Something Went Wrong", context);
       setState(() {
         saveStatus = true;
@@ -1988,9 +1871,6 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    print(
-        "USER IMAGE====== $imagePath${widget.model.userImage.toString().split("/").last}");
-    print("USER IMAGE====== ${widget.model.vehicleImage}");
     var theme = Theme.of(context);
     return SafeArea(
         child: WillPopScope(
@@ -2121,7 +2001,7 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                                                         const EdgeInsets.all(
                                                             4.0),
                                                     child: Text(
-                                                      '${widget.model.vehicleModel}',
+                                                    '${widget.model.vehicleModel ?? ''}',
                                                       maxLines: 1,
                                                       overflow: TextOverflow.ellipsis,
                                                       style: TextStyle(
@@ -2424,7 +2304,7 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                                               boxWidth(5),
                                               text("Call",
                                                   fontFamily: fontMedium,
-                                                  fontSize: 10.sp,
+                                                  fontSize: 15.sp,
                                                   isCentered: true,
                                                   textColor: Colors.white),
                                             ],
@@ -2563,7 +2443,7 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                                               ),
                                               Flexible(
                                                 child: Text(
-                                                    '${widget.model.paymentMedia}',
+                                                    '${widget.model.paymentMedia ?? '-'}',
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
@@ -2754,9 +2634,9 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                                                 ],
                                               ),
                                               const SizedBox(height: 8),
-
+                                              ],
                                               if ((double.tryParse(widget
-                                                              .model.gstAmount
+                                                  .model.gstAmount
                                                               ?.toString() ??
                                                           '0') ??
                                                       0) !=
@@ -2764,8 +2644,7 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                                                 Row(
                                                   children: [
                                                     const Expanded(
-                                                        child: Text(
-                                                            'Admin Commission Charge',
+                                                        child: Text('GST',
                                                             maxLines: 2,
                                                             overflow:
                                                                 TextOverflow
@@ -2775,9 +2654,10 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                                                         maxLines: 1,
                                                         overflow: TextOverflow
                                                             .ellipsis),
-                                                  ],
-                                                ),
-                                              ],
+                                                    ],
+                                                    ),
+                                                    const SizedBox(height: 8),
+                                                    ],
                                               const Divider(height: 1),
                                               const SizedBox(height: 8),
                                               // Total Charge
@@ -2799,10 +2679,9 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                                                             FontWeight.bold,
                                                         color: AppTheme
                                                             .primaryColor),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
+                                                    ),
+                                                    ],
+                                                    ),
                                           ]),
                                           const SizedBox(height: 6),
                                           const Divider(),
@@ -2841,7 +2720,7 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                                                           overflow: TextOverflow
                                                               .ellipsis),
                                                       Text(
-                                                          "User Number: ${widget.model.userNumber}",
+                                                          "User Number: ${widget.model.userNumber ?? widget.model.mobile ?? ''}",
                                                           maxLines: 1,
                                                           overflow: TextOverflow
                                                               .ellipsis),
@@ -2853,50 +2732,50 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
                                             children: [
                                               Expanded(
                                                 child: Column(
-                                                children: [
-                                                  const SizedBox(height: 4),
-                                                  Text(
-                                                      '${widget.model.vehicleModel}',
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      textAlign:
-                                                          TextAlign.center),
-                                                ],
-                                              ),
-                                              ),
-                                              Expanded(
-                                                child: Column(
-                                                children: [
-                                                  const SizedBox(height: 4),
-                                                  Text(
-                                                      '${widget.model.tripType}',
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      textAlign:
-                                                          TextAlign.center),
-                                                ],
-                                              ),
+                                                  children: [
+                                                    const SizedBox(height: 4),
+                                                    Text(
+                                                        '${widget.model.vehicleModel ?? ''}',
+                                                        maxLines: 2,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        textAlign:
+                                                            TextAlign.center),
+                                                  ],
+                                                ),
                                               ),
                                               Expanded(
                                                 child: Column(
-                                                children: [
-                                                  Image.asset(
-                                                    "assets/manual.png",
-                                                    height: 50,
-                                                    width: 50,
-                                                  ),
-                                                  const SizedBox(height: 4),
-                                                  Text(
-                                                      '${widget.model.manualType}',
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      textAlign:
-                                                          TextAlign.center),
-                                                ],
+                                                  children: [
+                                                    const SizedBox(height: 4),
+                                                    Text(
+                                                        '${widget.model.tripType ?? ''}',
+                                                        maxLines: 2,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        textAlign:
+                                                            TextAlign.center),
+                                                  ],
+                                                ),
                                               ),
+                                              Expanded(
+                                                child: Column(
+                                                  children: [
+                                                    Image.asset(
+                                                      "assets/manual.png",
+                                                      height: 50,
+                                                      width: 50,
+                                                    ),
+                                                    const SizedBox(height: 4),
+                                                    Text(
+                                                        '${widget.model.manualType ?? ''}',
+                                                        maxLines: 2,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        textAlign:
+                                                            TextAlign.center),
+                                                  ],
+                                                ),
                                               ),
                                             ],
                                           ),
@@ -3191,8 +3070,6 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
   getDifference() {
     String date = widget.model.pickupDate.toString();
     DateTime temp = DateTime.parse(date);
-    print(temp);
-    print(date);
     if (temp.day == DateTime.now().day) {
       String time = widget.model.pickupTime.toString().split(" ")[0];
       int i = 0;
@@ -3201,7 +3078,6 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
               "pm") {
         i = 12;
       }
-      print(time);
       if (time != "") {
         DateTime temp = DateTime(
             DateTime.now().year,
@@ -3209,16 +3085,11 @@ class _RideInfoNewState extends State<RideInfoNew> with WidgetsBindingObserver {
             DateTime.now().day,
             int.parse(time.split(":")[0]) + i,
             int.parse(time.split(":")[1]));
-        print("check" + temp.difference(DateTime.now()).inMinutes.toString());
-        print(temp);
-        print(DateTime.now());
-        print(1 > temp.difference(DateTime.now()).inMinutes);
         return 1 > temp.difference(DateTime.now()).inMinutes;
       } else {
         return true;
       }
     } else {
-      print(false);
       return false;
     }
   }

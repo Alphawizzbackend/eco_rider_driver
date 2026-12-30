@@ -346,10 +346,9 @@ class MyRideModel {
   });
 
   MyRideModel.fromJson(Map<String, dynamic> json) {
-    print('${json['trip_type']}_______________Fdfsdf');
-    print(json['created_date']);
     vehicleModel = json['vehicle_model'];
-    tripType = json['trip_type'];
+    tripType =
+        json['trip_type']?.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
     id = json['id'];
     userId = json['user_id'];
     payment_status = json['payment_status'];

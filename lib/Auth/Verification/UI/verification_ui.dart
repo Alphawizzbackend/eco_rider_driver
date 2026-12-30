@@ -1,28 +1,25 @@
 ﻿import 'dart:async';
 
-import 'package:device_info_plus/device_info_plus.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:pin_code_fields/pin_code_fields.dart';
-import 'package:pristine_andaman_driver/Auth/Login/UI/login_page.dart';
 import 'package:pristine_andaman_driver/Auth/Verification/UI/verification_interactor.dart';
 import 'package:pristine_andaman_driver/Components/button_custom.dart';
-import 'package:pristine_andaman_driver/DrawerPages/Profile/my_profile.dart';
 import 'package:pristine_andaman_driver/Theme/style.dart';
 import 'package:pristine_andaman_driver/utils/ApiBaseHelper.dart';
+import 'package:pristine_andaman_driver/Auth/auth_widgets.dart';
 import 'package:pristine_andaman_driver/utils/Session.dart';
+import 'package:pristine_andaman_driver/utils/auth_session.dart';
 import 'package:pristine_andaman_driver/utils/colors.dart';
-import 'package:pristine_andaman_driver/utils/common.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart';
 import 'package:pristine_andaman_driver/utils/new_utils/ui.dart';
+import 'package:pristine_andaman_driver/utils/test_otp.dart';
 import 'package:sizer/sizer.dart';
 
 class VerificationUI extends StatefulWidget {
   final VerificationInteractor verificationInteractor;
-  String mobile, otp;
+  final String mobile;
 
-  VerificationUI(this.verificationInteractor, this.mobile, this.otp);
+  VerificationUI(this.verificationInteractor, this.mobile);
 
   @override
   _VerificationUIState createState() => _VerificationUIState();
@@ -38,9 +35,9 @@ class _VerificationUIState extends State<VerificationUI> {
   int _secondsRemaining = 60;
   Timer? _timer;
 
-  void _startTimer() {
+  void _startTimer([int seconds = 60]) {
     _timer?.cancel();
-    _secondsRemaining = 60;
+    _secondsRemaining = seconds;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();
@@ -57,9 +54,13 @@ class _VerificationUIState extends State<VerificationUI> {
   }
 
   @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  @override
   void initState() {
     super.initState();
-    getFCM();
     _startTimer();
   }
 
@@ -120,7 +121,7 @@ class _VerificationUIState extends State<VerificationUI> {
               ),
               SizedBox(height: 1.h),
               Text(
-                'Enter the 4-digit OTP sent to your mobile number.',
+                'Enter the $otpLength-digit OTP sent to your mobile number.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 15.sp,
@@ -137,32 +138,29 @@ class _VerificationUIState extends State<VerificationUI> {
                   color: MyColorName.primaryLite,
                 ),
               ),
-              Text(
-                "OTP : " + widget.otp,
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.w600,
-                  color: MyColorName.primaryLite,
-                ),
-              ),
+              const TestOtpBox(),
               SizedBox(height: 2.5.h),
               PinCodeTextField(
                 appContext: context,
-                length: 4,
+                length: otpLength,
                 keyboardType: TextInputType.number,
                 controller: _otpController,
+                // Disposed by this screen.
+                autoDisposeControllers: false,
                 cursorColor: MyColorName.primaryLite,
                 enableActiveFill: true,
                 animationType: AnimationType.fade,
                 validator: (value) {
-                  if ((value ?? '').length < 4) return "Enter 4-digit OTP";
+                  if ((value ?? '').length < otpLength) {
+                    return "Enter $otpLength-digit OTP";
+                  }
                   return null;
                 },
                 pinTheme: PinTheme(
                   shape: PinCodeFieldShape.box,
                   borderRadius: BorderRadius.circular(12),
-                  fieldHeight: size.width * 0.14,
-                  fieldWidth: size.width * 0.14,
+                  fieldHeight: size.width * 0.12,
+                  fieldWidth: size.width * 0.12,
                   activeColor: MyColorName.primaryLite,
                   activeFillColor: Colors.white,
                   selectedColor: MyColorName.primaryLite,
@@ -183,12 +181,8 @@ class _VerificationUIState extends State<VerificationUI> {
                 GestureDetector(
                   onTap: () {
                     if (_otpController.text.isEmpty ||
-                        _otpController.text.length != 4) {
-                      UI.setSnackBar("Please Enter Valid Otp", context);
-                      return;
-                    }
-                    if (_otpController.text != widget.otp) {
-                      UI.setSnackBar("Wrong Otp", context);
+                        _otpController.text.length != otpLength) {
+                      UI.setSnackBar("Please Enter Valid OTP", context);
                       return;
                     }
                     setState(() => loading = true);
@@ -256,218 +250,63 @@ class _VerificationUIState extends State<VerificationUI> {
     );
   }
 
-  var fcmToken;
-  getFCM() async {
-    final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
-    try {
-      fcmToken = await _firebaseMessaging.getToken() ?? "";
-    } on FirebaseException {}
-  }
-
   ApiBaseHelper apiBase = new ApiBaseHelper();
-  bool isNetwork = false;
   bool loading = false;
   bool _resendLoading = false;
 
   loginUser() async {
-    print("this is fcm Token $fcmToken");
-    await App.init();
-    isNetwork = await isNetworkAvailable();
-    if (isNetwork) {
-      try {
-        DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-        AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-        Map data;
-        data = {
-          "user_phone": widget.mobile.trim().toString(),
-          "otp": widget.otp.toString(),
-          "device_id": androidInfo.id.toString(),
-          "fcm_id": fcmToken.toString()
-        };
-        print('PrindsfsgtData:_____${data}______');
-        Map response = await apiBase.postAPICall(
-            Uri.parse(baseUrl + "verify_otp_driver"), data);
-        print(response);
-        bool status = true;
-        String msg = response['message'];
-        setState(() {
-          loading = false;
-        });
-
-        if (response['status']) {
-          if (response['data']['is_active'].toString() == "0") {
-            showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (BuildContext context) {
-                  return AlertDialog(
-                    title: Text("Alert"),
-                    content: Text("Wait For Admin Approval"),
-                    actions: <Widget>[
-                      ElevatedButton(
-                          child: Text('OK'),
-                          style: ButtonStyle(
-                            backgroundColor: MaterialStateProperty.all(
-                                MyColorName.primaryLite),
-                          ),
-                          onPressed: () async {
-                            Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (context) => LoginPage()),
-                                (route) => false);
-                          }),
-                    ],
-                  );
-                });
-            return;
-          }
-
-          UI.setSnackBar(msg, context, color: Colors.green);
-
-          print(
-              '${response['data']['is_active'].toString()}___fsdfs__${response['data']['reject'].toString()}');
-          if (response['data']['is_active'].toString() == "1" &&
-              response['data']['reject'].toString() == "1") {
-            App.localStorage
-                .setString("userProfileId", response['data']['id'].toString());
-            curUserId = response['data']['id'].toString();
-            Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (context) => MyProfilePage()),
-                (route) => false);
-          } else {
-            App.localStorage
-                .setString("userId", response['data']['id'].toString());
-            curUserId = response['data']['id'].toString();
-            print('fhskjksfhshdf_________${curUserId}');
-            Navigator.popAndPushNamed(context, "/");
-            /*Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (context) => OfflinePage("")),
-                (route) => false);*/
-          }
-        } else {}
-      } on TimeoutException catch (_) {
-        UI.setSnackBar("Something Went Wrong", context);
-        setState(() {
-          loading = false;
-        });
+    try {
+      if (!await isNetworkAvailable()) {
+        if (mounted) UI.setSnackBar("No Internet Connection", context);
+        return;
       }
-    } else {
-      UI.setSnackBar("No Internet Connection", context);
-      setState(() {
-        loading = false;
+      Map response =
+          await apiBase.postAPICall(Uri.parse(baseUrl + "verify_otp_driver"), {
+        "user_phone": widget.mobile.trim(),
+        "otp": _otpController.text,
+        "device_id": await currentDeviceId(),
+        "fcm_id": await currentFcmToken(),
       });
+      if (!mounted) return;
+      if (response['status'] == true) {
+        await completeDriverLogin(context, response);
+      } else if (!showWaitForApproval(context, response)) {
+        _otpController.clear();
+        UI.setSnackBar(response['message'].toString(), context);
+      }
+    } catch (_) {
+      if (mounted) UI.setSnackBar("Something Went Wrong", context);
+    } finally {
+      setState(() => loading = false);
     }
   }
 
   resendOtp() async {
-    setState(() {
-      _resendLoading = true;
-    });
-    await App.init();
-    isNetwork = await isNetworkAvailable();
-    if (isNetwork) {
-      try {
-        DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-        AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-        Map data;
-        data = {
-          "user_phone": widget.mobile,
-          "fcm_id": fcmToken.toString(),
-          "device_id": androidInfo.id.toString(),
-        };
-        Map response = await apiBase.postAPICall(
-            Uri.parse(baseUrl + "send_otp_driver"), data);
-        print(response);
-        bool status = true;
-        String msg = response['message'];
-        setState(() {
-          _resendLoading = false;
-        });
-
-        if (response['status']) {
-          UI.setSnackBar('Resend OTP Successfully', context,
-              color: Colors.green);
-          widget.otp = response['otp'].toString();
-          _startTimer();
-          setState(() {});
-          //navigateScreen(context, RegisterPage(_numberController.text.trim()));
-          // navigateScreen(
-          //     context,
-          //     VerificationPage(_numberController.text.trim().toString(),
-          //         response['otp'].toString()));
-          // navigateScreen(context, VerificationPage(_numberController.text.trim()));
-        } else {
-          if (msg.contains("Approve")) {
-            showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (BuildContext context) {
-                  return AlertDialog(
-                    title: Text("Alert"),
-                    content: Text("Wait For Admin Approval"),
-                    actions: <Widget>[
-                      ElevatedButton(
-                          child: Text('OK'),
-                          style: ButtonStyle(
-                            backgroundColor: MaterialStateProperty.all(
-                                MyColorName.primaryLite),
-                          ),
-                          onPressed: () async {
-                            Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (context) => LoginPage()),
-                                (route) => false);
-                          }),
-                    ],
-                  );
-                });
-            /* showDialog(
-                context: context,
-                builder: (context) {
-                  return Dialog(
-                    child: Container(
-                      padding: EdgeInsets.all(getWidth(10)),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          text("Wait For Admin Approval",
-                            fontFamily: fontMedium,
-                            textColor: Colors.black,
-                            isCentered:   true,
-                            fontSize: 10.sp,),
-                          boxHeight(20),
-                          ElevatedButton(onPressed: (){
-                            Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(builder: (context) => LoginPage()),
-                                    (route) => false);
-                          }, child: text("OK", fontFamily: fontMedium,
-                            textColor: Colors.white,
-                            isCentered:   true,
-                            fontSize: 10.sp,))
-                        ],
-                      ),),
-                  );
-                });*/
-          } else {
-            UI.setSnackBar(msg, context);
-          }
-        }
-      } on TimeoutException catch (_) {
-        UI.setSnackBar("Something Went Wrong", context);
-        setState(() {
-          _resendLoading = false;
-        });
+    setState(() => _resendLoading = true);
+    try {
+      if (!await isNetworkAvailable()) {
+        if (mounted) UI.setSnackBar("No Internet Connection", context);
+        return;
       }
-    } else {
-      UI.setSnackBar("No Internet Connection", context);
-      setState(() {
-        _resendLoading = false;
-      });
+      Map response = await apiBase.postAPICall(
+          Uri.parse(baseUrl + "send_otp_driver"),
+          {"user_phone": widget.mobile.trim()});
+      if (!mounted) return;
+      if (response['status'] == true) {
+        UI.setSnackBar('OTP resent successfully', context, color: Colors.green);
+        _otpController.clear();
+        setState(() => _startTimer(
+            response['resend_after'] is int ? response['resend_after'] : 60));
+      } else if (!showWaitForApproval(context, response)) {
+        if (response['wait'] is int) {
+          setState(() => _startTimer(response['wait']));
+        }
+        UI.setSnackBar(response['message'].toString(), context);
+      }
+    } catch (_) {
+      if (mounted) UI.setSnackBar("Something Went Wrong", context);
+    } finally {
+      setState(() => _resendLoading = false);
     }
   }
 }

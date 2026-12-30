@@ -1,11 +1,47 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:io';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:pristine_andaman_driver/utils/colors.dart';
 import '../../Model/dailyrideModel.dart';
 import '../../Model/earninghistoryModel.dart';
 import '../../Model/earningsummaryModel.dart';
+import 'package:pristine_andaman_driver/utils/constant.dart' show serverRoot;
+
+/// The rides of the report as a table that Excel and Google Sheets can open.
+String earningsCsv(List rides) {
+  String cell(dynamic value) {
+    var text = (value ?? '').toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+    // A spreadsheet must show an address that starts with "=", not run it.
+    if (num.tryParse(text) == null && RegExp(r'^[=+\-@]').hasMatch(text)) {
+      text = "'$text";
+    }
+    return '"${text.replaceAll('"', '""')}"';
+  }
+
+  const columns = {
+    'Trip ID': 'uneaque_id',
+    'Date': 'created_date',
+    'Customer': 'customer_names',
+    'Pickup': 'pickup_address',
+    'Drop': 'drop_address',
+    'Fare': 'amount',
+    'Admin commission': 'commission',
+    'GST': 'commission_gst',
+    'You earned': 'net_amount',
+  };
+  return [
+    [...columns.keys, 'Note'].map(cell).join(','),
+    for (final ride in rides)
+      [
+        for (final key in columns.values) cell(ride[key]),
+        cell(ride['deductions_estimated'] == true ? 'Deductions estimated' : ''),
+      ].join(','),
+  ].join('\r\n');
+}
 
 class EarningsSummaryScreen extends StatefulWidget {
   final String driverId;
@@ -25,9 +61,13 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
   String? errorMessage;
 
   @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  @override
   void initState() {
     super.initState();
-    print('Driver ID: ${widget.driverId}');
     fetchEarningsSummary();
   }
 
@@ -42,27 +82,22 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
         'Cookie': 'ci_session=6f9e813c6d1f8e1cd8c4a16998cc62de357cadf7'
       };
 
-      var request = http.MultipartRequest(
-          'POST',
-          Uri.parse(
-              'https://developmentalphawizz.com/eco_rider/api/Authentication/earnings_summary'));
+      var request = http.MultipartRequest('POST',
+          Uri.parse('${serverRoot}api/Authentication/earnings_summary'));
 
       request.fields.addAll({
         'driver_id': widget.driverId,
+        // No date: the server would limit week and month to that day.
         'period': selectedPeriod,
-        'date': DateFormat('yyyy-MM-dd').format(DateTime.now())
       });
-      print('earnigd:_____${request.fields}______');
 
       request.headers.addAll(headers);
 
-      print('Fetching earnings summary for period: $selectedPeriod');
-
-      http.StreamedResponse response = await request.send();
+      http.StreamedResponse response =
+          await request.send().timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print('Earnings Response: $responseBody');
 
         var jsonData = json.decode(responseBody);
 
@@ -82,14 +117,9 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
         });
       }
     } catch (e) {
-      print('Error fetching earnings: $e');
       setState(() {
         errorMessage = 'Failed to load earnings data';
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Error: $e')));
-      }
     } finally {
       setState(() => isLoading = false);
     }
@@ -103,24 +133,21 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
       };
 
       var request = http.MultipartRequest(
-          'POST',
-          Uri.parse(
-              'https://developmentalphawizz.com/eco_rider/api/Authentication/ride_history'));
+          'POST', Uri.parse('${serverRoot}api/Authentication/ride_history'));
 
       request.fields.addAll({
         'driver_id': widget.driverId,
+        // The server sends only 10 rides without a limit.
+        'limit': '500',
       });
-      print('Ride history request:_____${request.fields}______');
 
       request.headers.addAll(headers);
 
-      print('Fetching ride history...');
-
-      http.StreamedResponse response = await request.send();
+      http.StreamedResponse response =
+          await request.send().timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print('Ride History Response: $responseBody');
 
         var jsonData = json.decode(responseBody);
 
@@ -128,16 +155,15 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
           setState(() {
             paymentHistoryData = earninghistoryModel.fromJson(jsonData);
           });
-          print(
-              'Ride history loaded: ${paymentHistoryData?.data?.length ?? 0} rides');
         }
       }
-    } catch (e) {
-      print('Error fetching ride history: $e');
+    } catch (_) {
+      // The summary stays usable without the ride list.
     }
   }
 
   Future<void> downloadReport() async {
+    bool loaderOpen = true;
     try {
       showDialog(
         context: context,
@@ -152,39 +178,44 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
       };
 
       var request = http.MultipartRequest(
-          'POST',
-          Uri.parse(
-              'https://developmentalphawizz.com/eco_rider/api/Authentication/download_report'));
+          'POST', Uri.parse('${serverRoot}api/Authentication/download_report'));
 
       request.fields.addAll({
         'driver_id': widget.driverId,
         'start_date': '2024-01-01',
         'end_date': DateFormat('yyyy-MM-dd').format(DateTime.now())
       });
-      print('datewise:_____${request.fields}______');
 
       request.headers.addAll(headers);
 
-      http.StreamedResponse response = await request.send();
+      http.StreamedResponse response =
+          await request.send().timeout(const Duration(seconds: 30));
 
+      String responseBody = await response.stream.bytesToString();
+      if (!mounted) return;
       Navigator.pop(context); // Close loading dialog
+      loaderOpen = false;
 
-      if (response.statusCode == 200) {
-        String responseBody = await response.stream.bytesToString();
-        print('Download Report Response: $responseBody');
-
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Report downloaded successfully'),
-          backgroundColor: Colors.green,
-        ));
+      if (response.statusCode == 200 &&
+          json.decode(responseBody)['status'] == true) {
+        final rides = json.decode(responseBody)['data']?['rides'];
+        if (rides is! List || rides.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('There are no completed rides yet')));
+          return;
+        }
+        final folder = await getTemporaryDirectory();
+        final file = File('${folder.path}/EcoRider_earnings.csv');
+        await file.writeAsString(earningsCsv(rides));
+        await SharePlus.instance.share(ShareParams(
+            files: [XFile(file.path, mimeType: 'text/csv')],
+            subject: 'EcoRider earnings report'));
       } else {
         throw Exception('Failed to download report');
       }
     } catch (e) {
-      if (Navigator.canPop(context)) {
-        Navigator.pop(context);
-      }
-      print('Error downloading report: $e');
+      if (!mounted) return;
+      if (loaderOpen) Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Failed to download report'),
         backgroundColor: Colors.red,
@@ -300,23 +331,27 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
                 child: Icon(Icons.person, size: 35, color: Colors.grey[600]),
               ),
               SizedBox(width: 16),
-              Column(
+              Expanded(
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     earningsData?.data?.driverInfo?.driverName ?? 'Driver',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                   ),
                   Text(
                     'Manual',
                     style: TextStyle(fontSize: 16, color: Colors.grey[600]),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
+                    ),
+                    ],
+                    ),
+                    ),
+                    ],
+                    ),
+                    ],
+                    ),
     );
   }
 
@@ -386,8 +421,6 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
 
     final adminCommission = summary.adminCommission?.amount ?? 0;
     final gstAmount = summary.gst?.amount ?? 0;
-    final adminRate = summary.adminCommission?.defaultRate ?? 0;
-    final gstRate = summary.gst?.defaultRate ?? 0;
 
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 20),
@@ -411,14 +444,19 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
               '₹${summary.totalFareCollected ?? 0}', false),
           Divider(height: 24),
           _summaryRow(
-              'Admin Commission ($adminRate%)', '₹$adminCommission', false),
+              'Admin Commission', '₹$adminCommission', false),
           Divider(height: 24),
-          _summaryRow(
-              'GST ($gstRate% on Commission)',
-              '₹${gstAmount is double ? gstAmount.toStringAsFixed(2) : gstAmount}',
-              false),
+          _summaryRow('GST', '₹$gstAmount', false),
           Divider(height: 24),
           _summaryRow('Net Earnings', '₹${summary.netEarnings ?? 0}', true),
+          if ((summary.estimatedRides ?? 0) > 0) ...[
+            SizedBox(height: 12),
+            Text(
+              'The deductions of ${summary.estimatedRides} older ride(s) were not '
+              'stored. They are estimated here with the current rates.',
+              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+            ),
+          ],
         ],
       ),
     );
@@ -455,16 +493,8 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
   Widget _buildDailyRideDetails() {
     final rides = paymentHistoryData?.data ?? [];
 
-    print('Total rides from API: ${rides.length}');
-
     // Filter rides based on selected period
     List<EarninghistoryData> filteredRides = _filterRidesByPeriod(rides);
-
-    // If no filtered rides, show all rides (for testing)
-    if (filteredRides.isEmpty && rides.isNotEmpty) {
-      print('No filtered rides, showing all rides');
-      filteredRides = rides;
-    }
 
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 20),
@@ -533,7 +563,6 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
   List<EarninghistoryData> _filterRidesByPeriod(
       List<EarninghistoryData> rides) {
     if (rides.isEmpty) {
-      print('No rides to filter');
       return [];
     }
 
@@ -556,10 +585,9 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
           // dd/MM/yyyy format
           rideDate = DateFormat('dd/MM/yyyy').parse(ride.bookingDate!);
         } else {
-          continue;
+          // dd MMM yyyy, the format the server sends
+          rideDate = DateFormat('dd MMM yyyy').parse(ride.bookingDate!);
         }
-
-        print('Parsed ride date: $rideDate for period: $selectedPeriod');
 
         bool shouldInclude = false;
 
@@ -582,14 +610,12 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
 
         if (shouldInclude) {
           filteredList.add(ride);
-          print('Added ride: ${ride.bookingDate} - ₹${ride.totalAmount}');
         }
-      } catch (e) {
-        print('Error parsing date ${ride.bookingDate}: $e');
+      } catch (_) {
+        // Rides with an unreadable date are left out.
       }
     }
 
-    print('Total filtered rides: ${filteredList.length}');
     return filteredList;
   }
 
@@ -603,7 +629,6 @@ class _EarningsSummaryScreenState extends State<EarningsSummaryScreen> {
         formattedDate = DateFormat('dd MMM yyyy').format(parsedDate);
       } catch (e) {
         formattedDate = ride.bookingDate!;
-        print('Date parsing error: $e');
       }
     }
 
@@ -746,9 +771,13 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   String? errorMessage;
 
   @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  @override
   void initState() {
     super.initState();
-    print('Payment History - Driver ID: ${widget.driverId}');
     fetchPaymentHistory();
   }
 
@@ -764,24 +793,21 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
       };
 
       var request = http.MultipartRequest(
-          'POST',
-          Uri.parse(
-              'https://developmentalphawizz.com/eco_rider/api/Authentication/ride_history'));
+          'POST', Uri.parse('${serverRoot}api/Authentication/ride_history'));
 
       request.fields.addAll({
         'driver_id': widget.driverId,
+        // The server sends only 10 rides without a limit.
+        'limit': '500',
       });
-      print('paymenthistory:_____${request.fields}______');
 
       request.headers.addAll(headers);
 
-      print('Fetching payment history...');
-
-      http.StreamedResponse response = await request.send();
+      http.StreamedResponse response =
+          await request.send().timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print('Payment History Response: $responseBody');
 
         var jsonData = json.decode(responseBody);
 
@@ -789,8 +815,6 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
           setState(() {
             paymentHistoryData = earninghistoryModel.fromJson(jsonData);
           });
-          print(
-              'Payment history loaded: ${paymentHistoryData?.data?.length ?? 0} records');
         } else {
           setState(() {
             errorMessage = jsonData['message'] ?? 'No data available';
@@ -802,14 +826,9 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
         });
       }
     } catch (e) {
-      print('Error fetching payment history: $e');
       setState(() {
         errorMessage = 'Failed to load payment history';
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Error: $e')));
-      }
     } finally {
       setState(() => isLoading = false);
     }
@@ -999,7 +1018,8 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                 Row(
                   children: [
                     if (payment.tripType != null)
-                      Container(
+                      Flexible(
+                          child: Container(
                         padding:
                             EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
@@ -1014,7 +1034,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
+                      )),
                     if (payment.customerName != null) ...[
                       if (payment.tripType != null) SizedBox(width: 8),
                       Expanded(
@@ -1170,6 +1190,19 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                           ),
                         ],
                       ),
+                      if (payment.netAmount != null) ...[
+                        SizedBox(height: 16),
+                        _fareRow('Admin Commission', -(payment.commission ?? 0)),
+                        _fareRow('GST taken off', -(payment.commissionGst ?? 0)),
+                        _fareRow('You earned', payment.netAmount!),
+                        if (payment.estimated)
+                          Text(
+                            'Estimated: this older ride did not store its '
+                            'deductions.',
+                            style: TextStyle(
+                                fontSize: 13, color: Colors.grey[600]),
+                          ),
+                      ],
                     ],
                   ],
                 ),
@@ -1220,7 +1253,9 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
             style: TextStyle(fontSize: 15),
           ),
           Text(
-            '₹${amount is double ? amount.toStringAsFixed(2) : amount}',
+            amount is num
+                ? '${amount < 0 ? '- ' : ''}₹${amount.abs().toStringAsFixed(2)}'
+                : '₹$amount',
             style: TextStyle(
               fontWeight: FontWeight.w600,
               fontSize: 15,

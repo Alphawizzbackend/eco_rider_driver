@@ -8,15 +8,19 @@ import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:pristine_andaman_driver/Auth/Registration/signupaddress.dart';
 
-import '../../Api/CustomSnackbar.dart';
 import '../../Api/CustomeButton.dart';
+import '../auth_widgets.dart';
 import '../../utils/colors.dart';
 import '../../DrawerPages/privacy_policy/privacypolicy.dart';
 import '../../DrawerPages/terms&condition/terms_and_conditions.dart';
+import 'signup_draft.dart';
 
 class SignUpScr extends StatefulWidget {
   final String? mobile;
-  const SignUpScr({this.mobile, Key? key});
+
+  /// Proves to the server that [mobile] was verified with an OTP.
+  final String signupToken;
+  const SignUpScr({this.mobile, this.signupToken = '', Key? key});
 
   @override
   State<SignUpScr> createState() => _SignUpScrState();
@@ -28,18 +32,18 @@ class _SignUpScrState extends State<SignUpScr> {
   final emailC = TextEditingController();
   final passwordC = TextEditingController();
   final confirmPasswordC = TextEditingController();
+  final licenceNumberC = TextEditingController();
+  final _draft = SignupDraft();
   TextEditingController dobCon = TextEditingController();
   TextEditingController edobCon = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
-  bool _obscureText = false;
-  bool _obscureText1 = false;
   TextEditingController mobilecontroller = TextEditingController();
   TextEditingController emergencycontactcontroller = TextEditingController();
   TextEditingController emergencycontact2controller = TextEditingController();
   TextEditingController emergencyemailcontroller = TextEditingController();
   TextEditingController emergencyemail2controller = TextEditingController();
-  bool isLoading = false;
+  bool _checked = false;
   String? _selectvehiclecat;
   List selectvehicle_List = ['Male', 'Female', 'Others'];
   File? adharfronImg;
@@ -97,6 +101,7 @@ class _SignUpScrState extends State<SignUpScr> {
       filled: true,
       fillColor: Colors.white,
       counterText: counterText,
+      errorMaxLines: 3,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -185,16 +190,20 @@ class _SignUpScrState extends State<SignUpScr> {
           children: [
             Icon(icon, color: MyColorName.primaryLite, size: 20),
             const SizedBox(width: 10),
-            RichText(
-              text: TextSpan(
-                text: label,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF9E9E9E)),
-                children: const [
-                  TextSpan(text: ' *', style: TextStyle(color: Colors.red)),
-                ],
+            Expanded(
+              child: RichText(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                text: TextSpan(
+                  text: label,
+                  style:
+                      const TextStyle(fontSize: 13, color: Color(0xFF9E9E9E)),
+                  children: const [
+                    TextSpan(text: ' *', style: TextStyle(color: Colors.red)),
+                  ],
+                ),
               ),
             ),
-            const Spacer(),
             const Icon(Icons.file_upload_outlined,
                 color: MyColorName.primaryLite, size: 20),
           ],
@@ -204,795 +213,821 @@ class _SignUpScrState extends State<SignUpScr> {
   }
 
   // ── Image preview row ───────────────────────────────────────────────────────
-  Widget _imageRow(
-      File? img, String assetPath, String btnLabel, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            height: 80,
-            width: 100,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE0E0E0), width: 1),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(7),
-              child: img == null
-                  ? Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Image.asset(assetPath, fit: BoxFit.contain),
-                    )
-                  : Image.file(img, fit: BoxFit.cover),
-            ),
-          ),
-          const Spacer(),
-          Container(
-            width: 170,
-            height: 42,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              color: MyColorName.primaryLite,
-            ),
-            child: Center(
-              child: Text(
-                btnLabel,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w500,
-                  fontSize: 13,
-                ),
+  Widget _imageRow(File? Function() img, IconData icon, String btnLabel,
+      VoidCallback onTap) {
+    final File? file = img();
+    return SignupRequired(
+      isMissing: () => img() == null,
+      message: 'Please upload $btnLabel',
+      builder: (hasError) => InkWell(
+        onTap: onTap,
+        child: Row(
+          children: [
+            Container(
+              height: 80,
+              width: 100,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: hasError ? Colors.red : const Color(0xFFE0E0E0),
+                    width: 1),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(7),
+                child: file == null
+                    ? Icon(icon, size: 40, color: MyColorName.primaryLite)
+                    : Image.file(file, fit: BoxFit.cover),
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 16),
+            Expanded(
+                child: Container(
+              height: 42,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: MyColorName.primaryLite,
+              ),
+              child: Center(
+                child: Text(
+                  btnLabel,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            )),
+          ],
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Form(
-        key: _formKey,
-        child: Stack(
-          children: [
-            customAuthDegine(context, "assets/sign up.png"),
-            Container(
-              margin: EdgeInsets.only(
-                  top: MediaQuery.of(context).size.height * 0.33),
-              height: MediaQuery.of(context).size.height * 0.69,
-              width: MediaQuery.of(context).size.width,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              decoration: const BoxDecoration(
-                color: Color(0xffF6F6F6),
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(30),
-                  topRight: Radius.circular(30),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: Scaffold(
+        body: Form(
+          key: _formKey,
+          // After a failed check, each error goes away as soon as it is fixed.
+          autovalidateMode:
+              _checked ? AutovalidateMode.always : AutovalidateMode.disabled,
+          child: Stack(
+            children: [
+              customAuthDegine(context, "assets/sign up.png"),
+              Container(
+                margin: EdgeInsets.only(
+                    top: MediaQuery.of(context).size.height * 0.33),
+                height: MediaQuery.of(context).size.height * 0.69,
+                width: MediaQuery.of(context).size.width,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: const BoxDecoration(
+                  color: Color(0xffF6F6F6),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(30),
+                    topRight: Radius.circular(30),
+                  ),
                 ),
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    _stepIndicator(0),
-                    Row(
-                      children: const [
-                        Text(
-                          'Sign Up',
-                          style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // ── Name ─────────────────────────────────────────────
-                    TextFormField(
-                      controller: nameC,
-                      decoration: _dec('Name', Icons.person),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty)
-                          return 'Please Enter Name';
-                        if (value.trim().length < 3)
-                          return 'Name must be at least 3 characters';
-                        if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(value.trim()))
-                          return 'Name must contain only letters';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Email ─────────────────────────────────────────────
-                    TextFormField(
-                      controller: emailC,
-                      decoration: _dec('Email', Icons.email),
-                      validator: (value) {
-                        if (value == null || value.isEmpty)
-                          return 'Please Enter Email';
-                        if (!value.contains('@')) return 'Email must contain @';
-                        if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
-                            .hasMatch(value))
-                          return 'Please enter valid email (example@gmail.com)';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Password ──────────────────────────────────────────
-                    TextFormField(
-                      controller: passwordC,
-                      obscureText: _obscureText,
-                      decoration: _dec(
-                        'Password',
-                        Icons.lock_outline,
-                        suffix: IconButton(
-                          icon: Icon(
-                            _obscureText
-                                ? Icons.visibility_off
-                                : Icons.visibility,
-                            color: MyColorName.primaryLite,
-                            size: 20,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscureText = !_obscureText),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value!.isEmpty) return 'Please Enter Password';
-                        if (value.length < 6)
-                          return 'Password must be at least 6 characters';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Confirm Password ──────────────────────────────────
-                    TextFormField(
-                      controller: confirmPasswordC,
-                      obscureText: _obscureText1,
-                      decoration: _dec(
-                        'Confirm Password',
-                        Icons.lock_outline,
-                        suffix: IconButton(
-                          icon: Icon(
-                            _obscureText1
-                                ? Icons.visibility_off
-                                : Icons.visibility,
-                            color: MyColorName.primaryLite,
-                            size: 20,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscureText1 = !_obscureText1),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value!.isEmpty)
-                          return 'Please Enter Confirm Password';
-                        if (value != passwordC.text)
-                          return 'Passwords do not match';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Date of Birth ─────────────────────────────────────
-                    TextFormField(
-                      controller: dobCon,
-                      readOnly: true,
-                      onTap: () => selectDate(context),
-                      decoration: _dec('Date of Birth', Icons.date_range),
-                      validator: (value) {
-                        if (value!.isEmpty)
-                          return 'Please select Date of Birth';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Licence Expiry ────────────────────────────────────
-                    TextFormField(
-                      controller: edobCon,
-                      readOnly: true,
-                      onTap: () => selectExpriyDate(context),
-                      decoration:
-                          _dec('Licence Expiry Date', Icons.calendar_month),
-                      validator: (value) {
-                        if (value!.isEmpty)
-                          return 'Please Select Licence Expiry Date';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Mobile ────────────────────────────────────────────
-                    TextFormField(
-                      maxLength: 10,
-                      controller: mobilecontroller,
-                      keyboardType: TextInputType.number,
-                      readOnly:
-                          widget.mobile != null && widget.mobile!.isNotEmpty,
-                      decoration:
-                          _dec('Mobile Number', Icons.call, counterText: ''),
-                      validator: (value) {
-                        if (value!.isEmpty) return 'Please Enter Mobile Number';
-                        if (value.length < 10)
-                          return 'Please Enter Valid Mobile Number';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Emergency Contact 1 ───────────────────────────────
-                    TextFormField(
-                      maxLength: 10,
-                      controller: emergencycontactcontroller,
-                      keyboardType: TextInputType.number,
-                      decoration: _dec(
-                          'First Emergency Contact Number (Optional)',
-                          Icons.mobile_friendly,
-                          req: false,
-                          counterText: ''),
-                      validator: (value) {
-                        if (value != null && value.isNotEmpty) {
-                          if (value.length < 10)
-                            return 'Please Enter Valid First Emergency Contact Number';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Emergency Contact 2 ───────────────────────────────
-                    TextFormField(
-                      maxLength: 10,
-                      controller: emergencycontact2controller,
-                      keyboardType: TextInputType.number,
-                      decoration: _dec(
-                          'Second Emergency Contact Number (Optional)',
-                          Icons.mobile_off_rounded,
-                          req: false,
-                          counterText: ''),
-                      validator: (value) {
-                        if (value != null && value.isNotEmpty) {
-                          if (value.length < 10)
-                            return 'Please Enter Valid Second Emergency Contact Number';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Emergency Email 1 ─────────────────────────────────
-                    TextFormField(
-                      controller: emergencyemailcontroller,
-                      keyboardType: TextInputType.text,
-                      decoration: _dec('First Emergency Email (Optional)',
-                          Icons.email_outlined,
-                          req: false, counterText: ''),
-                      validator: (value) {
-                        if (value != null && value.isNotEmpty) {
-                          if (!value.contains('@'))
-                            return 'Email must contain @';
-                          if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
-                              .hasMatch(value))
-                            return 'Please enter valid Emergency email (example@gmail.com)';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Emergency Email 2 ─────────────────────────────────
-                    TextFormField(
-                      controller: emergencyemail2controller,
-                      keyboardType: TextInputType.text,
-                      decoration: _dec('Second Emergency Email (Optional)',
-                          Icons.mark_email_read_outlined,
-                          req: false, counterText: ''),
-                      validator: (value) {
-                        if (value != null && value.isNotEmpty) {
-                          if (!value.contains('@'))
-                            return 'Email must contain @';
-                          if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
-                              .hasMatch(value))
-                            return 'Please enter valid Second Emergency email (example@gmail.com)';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Gender dropdown ───────────────────────────────────
-                    Container(
-                      height: 52,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: const Color(0xFFE0E0E0), width: 1),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.wc,
-                              color: MyColorName.primaryLite, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton2(
-                                hint: RichText(
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                  text: const TextSpan(
-                                    text: 'Select Gender',
-                                    style: TextStyle(
-                                        color: Color(0xFF9E9E9E), fontSize: 13),
-                                    children: [
-                                      TextSpan(
-                                          text: ' *',
-                                          style: TextStyle(color: Colors.red)),
-                                    ],
-                                  ),
-                                ),
-                                value: _selectvehiclecat,
-                                onChanged: (newValue) {
-                                  setState(() {
-                                    _selectvehiclecat = newValue.toString();
-                                  });
-                                },
-                                items: selectvehicle_List.map((location) {
-                                  return DropdownMenuItem(
-                                    child: Text(location),
-                                    value: location,
-                                  );
-                                }).toList(),
-                                buttonStyleData:
-                                    const ButtonStyleData(height: 50),
-                                dropdownStyleData: DropdownStyleData(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Experience ────────────────────────────────────────
-                    // TextFormField(
-                    //   controller: ecperienceC,
-                    //   keyboardType: TextInputType.number,
-                    //   decoration: _dec('Total Driving Experience',
-                    //       Icons.data_exploration_rounded,
-                    //       suffix: const Padding(
-                    //         padding: EdgeInsets.only(top: 15, right: 12),
-                    //         child: Text("Year's",
-                    //             style: TextStyle(
-                    //                 color: Color(0xFF9E9E9E), fontSize: 12)),
-                    //       )),
-                    //   validator: (value) {
-                    //     if (value!.isEmpty)
-                    //       return 'Please Enter Driving Experience';
-                    //     return null;
-                    //   },
-                    // ),
-                    TextFormField(
-                      controller: ecperienceC,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly, // sirf numbers
-                        LengthLimitingTextInputFormatter(2), // max 2 digits
-                      ],
-                      decoration: _dec(
-                        'Total Driving Experience',
-                        Icons.data_exploration_rounded,
-                        suffix: const Padding(
-                          padding: EdgeInsets.only(top: 15, right: 12),
-                          child: Text(
-                            "Year's",
-                            style: TextStyle(
-                                color: Color(0xFF9E9E9E), fontSize: 12),
-                          ),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please Enter Driving Experience';
-                        }
-                        if (int.tryParse(value)! > 99) {
-                          return 'Maximum allowed is 99 years';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Upload Aadhar ─────────────────────────────────────
-                    !uploadadhar
-                        ? _uploadButton('Upload Aadhar', Icons.card_giftcard,
-                            () {
-                            setState(() => uploadadhar = true);
-                          })
-                        : Column(
-                            children: [
-                              const SizedBox(height: 10),
-                              _imageRow(
-                                adharfronImg,
-                                'assets/images/adhar.png',
-                                'Aadhar Front',
-                                () => showAlertDialog(context, 'aadharfront'),
-                              ),
-                              const SizedBox(height: 10),
-                              _imageRow(
-                                adharbackImg,
-                                'assets/images/adhar.png',
-                                'Aadhar Back',
-                                () => showAlertDialog(context, 'aadharback'),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                          ),
-                    const SizedBox(height: 8),
-
-                    // ── Upload Driving Licence ────────────────────────────
-                    !drivingLicence
-                        ? _uploadButton(
-                            'Upload Driving Licence', Icons.add_card, () {
-                            setState(() => drivingLicence = true);
-                          })
-                        : Column(
-                            children: [
-                              _imageRow(
-                                licenceFrontImg,
-                                'assets/images/d.png',
-                                'Licence Front',
-                                () => showAlertDialog(context, 'licenseFront'),
-                              ),
-                              const SizedBox(height: 10),
-                              // _imageRow(
-                              //   licenceBackImg,
-                              //   'assets/images/d.png',
-                              //   'Licence Back',
-                              //   () => showAlertDialog(context, 'licenseBack'),
-                              // ),
-                            ],
-                          ),
-                    const SizedBox(height: 8),
-
-                    // ── Upload Profile Image ──────────────────────────────
-                    !upIsselfie
-                        ? _uploadButton('Upload Profile Image', Icons.person,
-                            () {
-                            setState(() => upIsselfie = true);
-                          })
-                        : Column(
-                            children: [
-                              _imageRow(
-                                userImg,
-                                'assets/images/p.png',
-                                'Profile Image',
-                                () => showAlertDialog(context, 'profile'),
-                              ),
-                            ],
-                          ),
-                    const SizedBox(height: 8),
-
-                    // ── Upload Police Verification ────────────────────────
-                    !uppoliceverification
-                        ? _uploadButton(
-                            'Upload Police Verification', Icons.verified, () {
-                            setState(() => uppoliceverification = true);
-                          })
-                        : Column(
-                            children: [
-                              const SizedBox(height: 10),
-                              _imageRow(
-                                policeImg,
-                                'assets/images/adhar.png',
-                                'Police Verification',
-                                () => showAlertDialog(context, 'Verification'),
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-                          ),
-                    const SizedBox(height: 8),
-
-                    // ── Alcohol question ──────────────────────────────────
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: const Color(0xFFE0E0E0), width: 1),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Driver Consume Alcohol',
-                            style: TextStyle(
-                                color: Color(0xFF5B5959),
-                                fontWeight: FontWeight.w500),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              InkWell(
-                                onTap: () => setState(() => alcchohal = 'Yes'),
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      'Yes',
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: alcchohal == 'Yes'
-                                              ? MyColorName.primaryLite
-                                              : const Color(0xFF5B5959)),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      height: 24,
-                                      width: 24,
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(3),
-                                        border: Border.all(
-                                            color: MyColorName.primaryLite,
-                                            width: 1.5),
-                                      ),
-                                      child: Center(
-                                        child: alcchohal == 'Yes'
-                                            ? const Icon(Icons.check,
-                                                color: MyColorName.primaryLite,
-                                                size: 16)
-                                            : const SizedBox(),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 32),
-                              InkWell(
-                                onTap: () => setState(() => alcchohal = 'No'),
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      'No',
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: alcchohal == 'No'
-                                              ? MyColorName.primaryLite
-                                              : const Color(0xFF5B5959)),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      height: 24,
-                                      width: 24,
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(3),
-                                        border: Border.all(
-                                            color: MyColorName.primaryLite,
-                                            width: 1.5),
-                                      ),
-                                      child: Center(
-                                        child: alcchohal == 'No'
-                                            ? const Icon(Icons.check,
-                                                color: MyColorName.primaryLite,
-                                                size: 16)
-                                            : const SizedBox(),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // ── Terms & Conditions checkbox ───────────────────────
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        InkWell(
-                          onTap: () =>
-                              setState(() => _termsAccepted = !_termsAccepted),
-                          child: Container(
-                            height: 22,
-                            width: 22,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                  color: _termsAccepted
-                                      ? MyColorName.primaryLite
-                                      : const Color(0xFF9E9E9E),
-                                  width: 1.5),
-                              color: _termsAccepted
-                                  ? MyColorName.primaryLite
-                                  : Colors.white,
-                            ),
-                            child: _termsAccepted
-                                ? const Icon(Icons.check,
-                                    color: Colors.white, size: 14)
-                                : null,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              const Text('I agree to the ',
-                                  style: TextStyle(
-                                      fontSize: 13, color: Color(0xFF5B5959))),
-                              GestureDetector(
-                                onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                        builder: (_) =>
-                                            const TermsAndConditions())),
-                                child: const Text('Terms & Conditions',
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        color: MyColorName.primaryLite,
-                                        fontWeight: FontWeight.w600)),
-                              ),
-                              const Text(' and ',
-                                  style: TextStyle(
-                                      fontSize: 13, color: Color(0xFF5B5959))),
-                              GestureDetector(
-                                onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                        builder: (_) => const PrivacyPolicy())),
-                                child: const Text('Privacy Policy',
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        color: MyColorName.primaryLite,
-                                        fontWeight: FontWeight.w600)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // ── Next button ───────────────────────────────────────
-                    InkWell(
-                      onTap: () {
-                        if (!_termsAccepted) {
-                          customSnackbar(context,
-                              'Please accept Terms & Conditions and Privacy Policy');
-                          return;
-                        }
-                        if (_formKey.currentState!.validate()) {
-                          if (_selectvehiclecat == null) {
-                            customSnackbar(context, "Please Select Gender");
-                          } else if (ecperienceC.text.isEmpty) {
-                            customSnackbar(context, "Please Enter Experience");
-                          } else if (adharfronImg == null) {
-                            customSnackbar(
-                                context, "Please Upload Aadhar Front Image");
-                          } else if (adharbackImg == null) {
-                            customSnackbar(
-                                context, "Please Upload Aadhar Back Image");
-                          } else if (licenceFrontImg == null) {
-                            customSnackbar(
-                                context, "Please Upload License Front Image");
-                            // } else if (licenceBackImg == null) {
-                            //   customSnackbar(
-                            //       context, "Please Upload License Back Image");
-                          } else if (userImg == null) {
-                            customSnackbar(
-                                context, "Please Upload Profile Photo");
-                          } else if (policeImg == null) {
-                            customSnackbar(
-                                context, "Please Upload Police Image");
-                          } else if (alcchohal == null) {
-                            customSnackbar(
-                                context, "Please Select Console Alcohol");
-                          } else {
-                            setState(() {
-                              isLoading = true;
-                            });
-                            Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => AddressSignUpScreen(
-                                    name: nameC.text,
-                                    email: emailC.text,
-                                    mobile: mobilecontroller.text.toString(),
-                                    contact: emergencycontactcontroller.text
-                                        .toString(),
-                                    emergencycontact:
-                                        emergencycontact2controller.text
-                                            .toString(),
-                                    emergencyemail: emergencyemailcontroller
-                                        .text
-                                        .toString(),
-                                    emergencyemailmain:
-                                        emergencyemail2controller.text
-                                            .toString(),
-                                    gender: _selectvehiclecat.toString(),
-                                    experience: ecperienceC.text,
-                                    adharf: adharfronImg!.path,
-                                    adharb: adharbackImg!.path,
-                                    licenseFrontImage: licenceFrontImg!.path,
-                                    profileimage: userImg!.path,
-                                    policeimage: policeImg!.path,
-                                    password: passwordC.text.toString(),
-                                    alcohal: alcchohal.toString(),
-                                    // licenseBackImage: licenceBackImg!.path,
-                                    dob: dobCon.text,
-                                    edob: edobCon.text,
-                                  ),
-                                ));
-                            setState(() {
-                              isLoading = false;
-                            });
-                          }
-                        }
-                      },
-                      child: !isLoading
-                          ? Container(
-                              height: 52,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  color: MyColorName.primaryLite),
-                              child: const Center(
-                                child: Text(
-                                  'Next',
-                                  style: TextStyle(
-                                      color: Colors.white, fontSize: 18),
-                                ),
-                              ),
-                            )
-                          : LoadingWidget(context),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // ── Login link ────────────────────────────────────────
-                    InkWell(
-                      onTap: () => Navigator.pop(context),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      _stepIndicator(0),
+                      Row(
                         children: const [
                           Text(
-                            "Already have an account?",
+                            'Sign Up',
                             style: TextStyle(
-                                fontSize: 15, fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            " Log In",
-                            style: TextStyle(
-                                color: MyColorName.primaryLite,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold),
+                                fontSize: 17, fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 100),
-                  ],
+                      const SizedBox(height: 16),
+
+                      // ── Name ─────────────────────────────────────────────
+                      TextFormField(
+                        controller: nameC,
+                        decoration: _dec('Name', Icons.person),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty)
+                            return 'Please Enter Name';
+                          if (value.trim().length < 3)
+                            return 'Name must be at least 3 characters';
+                          if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(value.trim()))
+                            return 'Name must contain only letters';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Email ─────────────────────────────────────────────
+                      TextFormField(
+                        controller: emailC,
+                        decoration: _dec('Email', Icons.email),
+                        keyboardType: TextInputType.emailAddress,
+                        validator: validateEmail,
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Password ──────────────────────────────────────────
+                      PasswordField(
+                        controller: passwordC,
+                        autofillHints: const [AutofillHints.newPassword],
+                        decoration: (suffix) => _dec(
+                            'Password', Icons.lock_outline,
+                            suffix: suffix),
+                        validator: validateNewPassword,
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Confirm Password ──────────────────────────────────
+                      PasswordField(
+                        controller: confirmPasswordC,
+                        autofillHints: const [AutofillHints.newPassword],
+                        decoration: (suffix) => _dec(
+                            'Confirm Password', Icons.lock_outline,
+                            suffix: suffix),
+                        validator: (value) {
+                          if (value == null || value.isEmpty)
+                            return 'Please Enter Confirm Password';
+                          if (value != passwordC.text)
+                            return 'Passwords do not match';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Date of Birth ─────────────────────────────────────
+                      TextFormField(
+                        controller: dobCon,
+                        readOnly: true,
+                        onTap: () => selectDate(context),
+                        decoration: _dec('Date of Birth', Icons.date_range),
+                        validator: (value) {
+                          if (value!.isEmpty)
+                            return 'Please select Date of Birth';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Mobile ────────────────────────────────────────────
+                      TextFormField(
+                        maxLength: 10,
+                        controller: mobilecontroller,
+                        keyboardType: TextInputType.number,
+                        readOnly:
+                            widget.mobile != null && widget.mobile!.isNotEmpty,
+                        decoration:
+                            _dec('Mobile Number', Icons.call, counterText: ''),
+                        validator: (value) {
+                          if (value!.isEmpty)
+                            return 'Please Enter Mobile Number';
+                          if (value.length < 10)
+                            return 'Please Enter Valid Mobile Number';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Emergency Contact 1 ───────────────────────────────
+                      TextFormField(
+                        maxLength: 10,
+                        controller: emergencycontactcontroller,
+                        keyboardType: TextInputType.number,
+                        decoration: _dec(
+                            'First Emergency Contact Number (Optional)',
+                            Icons.mobile_friendly,
+                            req: false,
+                            counterText: ''),
+                        validator: (value) {
+                          if (value != null && value.isNotEmpty) {
+                            if (value.length < 10)
+                              return 'Please Enter Valid First Emergency Contact Number';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Emergency Contact 2 ───────────────────────────────
+                      TextFormField(
+                        maxLength: 10,
+                        controller: emergencycontact2controller,
+                        keyboardType: TextInputType.number,
+                        decoration: _dec(
+                            'Second Emergency Contact Number (Optional)',
+                            Icons.mobile_friendly,
+                            req: false,
+                            counterText: ''),
+                        validator: (value) {
+                          if (value != null && value.isNotEmpty) {
+                            if (value.length < 10)
+                              return 'Please Enter Valid Second Emergency Contact Number';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Emergency Email 1 ─────────────────────────────────
+                      TextFormField(
+                        controller: emergencyemailcontroller,
+                        keyboardType: TextInputType.text,
+                        decoration: _dec('First Emergency Email (Optional)',
+                            Icons.email_outlined,
+                            req: false, counterText: ''),
+                        validator: (value) {
+                          if (value != null && value.isNotEmpty) {
+                            if (!value.contains('@'))
+                              return 'Email must contain @';
+                            if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
+                                .hasMatch(value))
+                              return 'Please enter valid Emergency email (example@gmail.com)';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Emergency Email 2 ─────────────────────────────────
+                      TextFormField(
+                        controller: emergencyemail2controller,
+                        keyboardType: TextInputType.text,
+                        decoration: _dec('Second Emergency Email (Optional)',
+                            Icons.mark_email_read_outlined,
+                            req: false, counterText: ''),
+                        validator: (value) {
+                          if (value != null && value.isNotEmpty) {
+                            if (!value.contains('@'))
+                              return 'Email must contain @';
+                            if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
+                                .hasMatch(value))
+                              return 'Please enter valid Second Emergency email (example@gmail.com)';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Gender dropdown ───────────────────────────────────
+                      SignupRequired(
+                        isMissing: () => _selectvehiclecat == null,
+                        message: 'Please Select Gender',
+                        builder: (hasError) => Container(
+                          height: 52,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: hasError
+                                    ? Colors.red
+                                    : const Color(0xFFE0E0E0),
+                                width: 1),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.wc,
+                                  color: MyColorName.primaryLite, size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton2(
+                                    hint: RichText(
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                      text: const TextSpan(
+                                        text: 'Select Gender',
+                                        style: TextStyle(
+                                            color: Color(0xFF9E9E9E),
+                                            fontSize: 13),
+                                        children: [
+                                          TextSpan(
+                                              text: ' *',
+                                              style:
+                                                  TextStyle(color: Colors.red)),
+                                        ],
+                                      ),
+                                    ),
+                                    value: _selectvehiclecat,
+                                    onChanged: (newValue) {
+                                      setState(() {
+                                        _selectvehiclecat = newValue.toString();
+                                      });
+                                    },
+                                    items: selectvehicle_List.map((location) {
+                                      return DropdownMenuItem(
+                                        child: Text(location),
+                                        value: location,
+                                      );
+                                    }).toList(),
+                                    buttonStyleData:
+                                        const ButtonStyleData(height: 50),
+                                    dropdownStyleData: DropdownStyleData(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Experience ────────────────────────────────────────
+                      // TextFormField(
+                      //   controller: ecperienceC,
+                      //   keyboardType: TextInputType.number,
+                      //   decoration: _dec('Total Driving Experience',
+                      //       Icons.data_exploration_rounded,
+                      //       suffix: const Padding(
+                      //         padding: EdgeInsets.only(top: 15, right: 12),
+                      //         child: Text("Year's",
+                      //             style: TextStyle(
+                      //                 color: Color(0xFF9E9E9E), fontSize: 12)),
+                      //       )),
+                      //   validator: (value) {
+                      //     if (value!.isEmpty)
+                      //       return 'Please Enter Driving Experience';
+                      //     return null;
+                      //   },
+                      // ),
+                      TextFormField(
+                        controller: ecperienceC,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter
+                              .digitsOnly, // sirf numbers
+                          LengthLimitingTextInputFormatter(2), // max 2 digits
+                        ],
+                        decoration: _dec(
+                          'Total Driving Experience',
+                          Icons.data_exploration_rounded,
+                          suffix: const Padding(
+                            padding: EdgeInsets.only(top: 15, right: 12),
+                            child: Text(
+                              "Years",
+                              style: TextStyle(
+                                  color: Color(0xFF9E9E9E), fontSize: 12),
+                            ),
+                          ),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Please Enter Driving Experience';
+                          }
+                          if (int.tryParse(value)! > 99) {
+                            return 'Maximum allowed is 99 years';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Upload Aadhar ─────────────────────────────────────
+                      !uploadadhar
+                          ? _uploadButton('Upload Aadhar', Icons.credit_card,
+                              () {
+                              setState(() => uploadadhar = true);
+                            })
+                          : Column(
+                              children: [
+                                const SizedBox(height: 10),
+                                _imageRow(
+                                  () => adharfronImg,
+                                  Icons.credit_card,
+                                  'Aadhar Front',
+                                  () => showAlertDialog(context, 'aadharfront'),
+                                ),
+                                const SizedBox(height: 10),
+                                _imageRow(
+                                  () => adharbackImg,
+                                  Icons.credit_card,
+                                  'Aadhar Back',
+                                  () => showAlertDialog(context, 'aadharback'),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
+                            ),
+                      const SizedBox(height: 8),
+
+                      // ── Licence Number ────────────────────────────────────
+                      TextFormField(
+                        controller: licenceNumberC,
+                        maxLength: 25,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: _dec('Licence Number', Icons.credit_card),
+                        validator: (value) {
+                          final number = normalizeLicenceNumber(value ?? '');
+                          if (number.isEmpty)
+                            return 'Please Enter Licence Number';
+                          if (!RegExp(r'^[A-Z0-9]+$').hasMatch(number))
+                            return 'Licence Number can contain only letters, numbers, spaces and hyphens';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Licence Expiry ────────────────────────────────────
+                      TextFormField(
+                        controller: edobCon,
+                        readOnly: true,
+                        onTap: () => selectExpriyDate(context),
+                        decoration:
+                            _dec('Licence Expiry Date', Icons.calendar_month),
+                        validator: (value) {
+                          if (value!.isEmpty)
+                            return 'Please Select Licence Expiry Date';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Upload Driving Licence ────────────────────────────
+                      !drivingLicence
+                          ? _uploadButton(
+                              'Upload Driving Licence', Icons.add_card, () {
+                              setState(() => drivingLicence = true);
+                            })
+                          : Column(
+                              children: [
+                                _imageRow(
+                                  () => licenceFrontImg,
+                                  Icons.badge_outlined,
+                                  'Licence Front',
+                                  () =>
+                                      showAlertDialog(context, 'licenseFront'),
+                                ),
+                                const SizedBox(height: 10),
+                                // _imageRow(
+                                //   licenceBackImg,
+                                //   'assets/images/d.png',
+                                //   'Licence Back',
+                                //   () => showAlertDialog(context, 'licenseBack'),
+                                // ),
+                              ],
+                            ),
+                      const SizedBox(height: 8),
+
+                      // ── Upload Profile Image ──────────────────────────────
+                      !upIsselfie
+                          ? _uploadButton('Upload Profile Image', Icons.person,
+                              () {
+                              setState(() => upIsselfie = true);
+                            })
+                          : Column(
+                              children: [
+                                _imageRow(
+                                  () => userImg,
+                                  Icons.person,
+                                  'Profile Image',
+                                  () => showAlertDialog(context, 'profile'),
+                                ),
+                              ],
+                            ),
+                      const SizedBox(height: 8),
+
+                      // ── Upload Police Verification ────────────────────────
+                      !uppoliceverification
+                          ? _uploadButton(
+                              'Upload Police Verification', Icons.verified, () {
+                              setState(() => uppoliceverification = true);
+                            })
+                          : Column(
+                              children: [
+                                const SizedBox(height: 10),
+                                _imageRow(
+                                  () => policeImg,
+                                  Icons.verified_user_outlined,
+                                  'Police Verification',
+                                  () =>
+                                      showAlertDialog(context, 'Verification'),
+                                ),
+                                const SizedBox(height: 10),
+                              ],
+                            ),
+                      const SizedBox(height: 8),
+
+                      // ── Alcohol question ──────────────────────────────────
+                      SignupRequired(
+                        isMissing: () => alcchohal == null,
+                        message: 'Please Select Alcohol Consumption',
+                        builder: (hasError) => Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: hasError
+                                    ? Colors.red
+                                    : const Color(0xFFE0E0E0),
+                                width: 1),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Driver Consume Alcohol',
+                                style: TextStyle(
+                                    color: Color(0xFF5B5959),
+                                    fontWeight: FontWeight.w500),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  InkWell(
+                                    onTap: () =>
+                                        setState(() => alcchohal = 'Yes'),
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          'Yes',
+                                          style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                              color: alcchohal == 'Yes'
+                                                  ? MyColorName.primaryLite
+                                                  : const Color(0xFF5B5959)),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          height: 24,
+                                          width: 24,
+                                          decoration: BoxDecoration(
+                                            borderRadius:
+                                                BorderRadius.circular(3),
+                                            border: Border.all(
+                                                color: MyColorName.primaryLite,
+                                                width: 1.5),
+                                          ),
+                                          child: Center(
+                                            child: alcchohal == 'Yes'
+                                                ? const Icon(Icons.check,
+                                                    color:
+                                                        MyColorName.primaryLite,
+                                                    size: 16)
+                                                : const SizedBox(),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 32),
+                                  InkWell(
+                                    onTap: () =>
+                                        setState(() => alcchohal = 'No'),
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          'No',
+                                          style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                              color: alcchohal == 'No'
+                                                  ? MyColorName.primaryLite
+                                                  : const Color(0xFF5B5959)),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          height: 24,
+                                          width: 24,
+                                          decoration: BoxDecoration(
+                                            borderRadius:
+                                                BorderRadius.circular(3),
+                                            border: Border.all(
+                                                color: MyColorName.primaryLite,
+                                                width: 1.5),
+                                          ),
+                                          child: Center(
+                                            child: alcchohal == 'No'
+                                                ? const Icon(Icons.check,
+                                                    color:
+                                                        MyColorName.primaryLite,
+                                                    size: 16)
+                                                : const SizedBox(),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // ── Terms & Conditions checkbox ───────────────────────
+                      SignupRequired(
+                        isMissing: () => !_termsAccepted,
+                        message:
+                            'Please accept Terms & Conditions and Privacy Policy',
+                        builder: (hasError) => Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            InkWell(
+                              onTap: () => setState(
+                                  () => _termsAccepted = !_termsAccepted),
+                              child: Container(
+                                height: 22,
+                                width: 22,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                      color: _termsAccepted
+                                          ? MyColorName.primaryLite
+                                          : hasError
+                                              ? Colors.red
+                                              : const Color(0xFF9E9E9E),
+                                      width: 1.5),
+                                  color: _termsAccepted
+                                      ? MyColorName.primaryLite
+                                      : Colors.white,
+                                ),
+                                child: _termsAccepted
+                                    ? const Icon(Icons.check,
+                                        color: Colors.white, size: 14)
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  const Text('I agree to the ',
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF5B5959))),
+                                  GestureDetector(
+                                    onTap: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                            builder: (_) =>
+                                                const TermsAndConditions())),
+                                    child: const Text('Terms & Conditions',
+                                        style: TextStyle(
+                                            fontSize: 13,
+                                            color: MyColorName.primaryLite,
+                                            fontWeight: FontWeight.w600)),
+                                  ),
+                                  const Text(' and ',
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF5B5959))),
+                                  GestureDetector(
+                                    onTap: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                            builder: (_) =>
+                                                const PrivacyPolicy())),
+                                    child: const Text('Privacy Policy',
+                                        style: TextStyle(
+                                            fontSize: 13,
+                                            color: MyColorName.primaryLite,
+                                            fontWeight: FontWeight.w600)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // ── Next button ───────────────────────────────────────
+                      InkWell(
+                        onTap: _next,
+                        child: Container(
+                          height: 52,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              color: MyColorName.primaryLite),
+                          child: const Center(
+                            child: Text(
+                              'Next',
+                              style:
+                                  TextStyle(color: Colors.white, fontSize: 18),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // ── Login link ────────────────────────────────────────
+                      InkWell(
+                        onTap: () => Navigator.maybePop(context),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: const [
+                            Text(
+                              "Already have an account?",
+                              style: TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              " Log In",
+                              style: TextStyle(
+                                  color: MyColorName.primaryLite,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 100),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+              const SignupBackButton(),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  void _next() {
+    closeKeyboard();
+    setState(() {
+      _checked = true;
+      // Open the sections with a missing photo so that each one is marked.
+      if (adharfronImg == null || adharbackImg == null) uploadadhar = true;
+      if (licenceFrontImg == null) drivingLicence = true;
+      if (userImg == null) upIsselfie = true;
+      if (policeImg == null) uppoliceverification = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && validateSignupForm(_formKey)) _openAddressStep();
+    });
+  }
+
+  void _openAddressStep() {
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => AddressSignUpScreen(
+            name: nameC.text,
+            email: emailC.text.trim(),
+            password: passwordC.text,
+            signupToken: widget.signupToken,
+            mobile: mobilecontroller.text.toString(),
+            contact: emergencycontactcontroller.text.toString(),
+            emergencycontact: emergencycontact2controller.text.toString(),
+            emergencyemail: emergencyemailcontroller.text.toString(),
+            emergencyemailmain: emergencyemail2controller.text.toString(),
+            gender: _selectvehiclecat.toString(),
+            experience: ecperienceC.text,
+            adharf: adharfronImg!.path,
+            adharb: adharbackImg!.path,
+            licenseFrontImage: licenceFrontImg!.path,
+            profileimage: userImg!.path,
+            policeimage: policeImg!.path,
+            alcohal: alcchohal.toString(),
+            // licenseBackImage: licenceBackImg!.path,
+            dob: dobCon.text,
+            edob: edobCon.text,
+            licenseNo: normalizeLicenceNumber(licenceNumberC.text),
+            draft: _draft,
+          ),
+        ));
+  }
+
+  Future<void> _confirmLeave() async {
+    closeKeyboard();
+    final bool? leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Leave signup?'),
+        content: const Text('Your details will be lost.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Stay',
+                style: TextStyle(color: MyColorName.primaryLite)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Leave', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) Navigator.pop(context);
   }
 
   Future<void> pickImage(ImageSource source, String type) async {
@@ -1018,7 +1053,7 @@ class _SignUpScrState extends State<SignUpScr> {
       imageQuality: 80,
     );
 
-    if (pickedFile != null) {
+    if (pickedFile != null && mounted) {
       setState(() {
         if (type == 'aadharfront') {
           adharfronImg = File(pickedFile.path);
@@ -1038,96 +1073,107 @@ class _SignUpScrState extends State<SignUpScr> {
   }
 
   showAlertDialog(BuildContext context, String type) {
+    closeKeyboard();
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       backgroundColor: Colors.white,
+      // Stay above the keyboard and the navigation bar, and scroll if the
+      // screen is too low for the content.
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              height: 4,
-              width: 40,
-              decoration: BoxDecoration(
-                  color: const Color(0xFFE0E0E0),
-                  borderRadius: BorderRadius.circular(2)),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Select Image Source',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
-            Row(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      pickImage(ImageSource.gallery, type);
-                    },
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      decoration: BoxDecoration(
-                        color: MyColorName.primaryLite.withOpacity(0.08),
+                Container(
+                  height: 4,
+                  width: 40,
+                  decoration: BoxDecoration(
+                      color: const Color(0xFFE0E0E0),
+                      borderRadius: BorderRadius.circular(2)),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Select Image Source',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          pickImage(ImageSource.gallery, type);
+                        },
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: MyColorName.primaryLite.withOpacity(0.3),
-                            width: 1),
-                      ),
-                      child: Column(
-                        children: const [
-                          Icon(Icons.photo_library_outlined,
-                              color: MyColorName.primaryLite, size: 28),
-                          SizedBox(height: 6),
-                          Text('Gallery',
-                              style: TextStyle(
-                                  color: MyColorName.primaryLite,
-                                  fontWeight: FontWeight.w500)),
-                        ],
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          decoration: BoxDecoration(
+                            color: MyColorName.primaryLite.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: MyColorName.primaryLite.withOpacity(0.3),
+                                width: 1),
+                          ),
+                          child: Column(
+                            children: const [
+                              Icon(Icons.photo_library_outlined,
+                                  color: MyColorName.primaryLite, size: 28),
+                              SizedBox(height: 6),
+                              Text('Gallery',
+                                  style: TextStyle(
+                                      color: MyColorName.primaryLite,
+                                      fontWeight: FontWeight.w500)),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      pickImage(ImageSource.camera, type);
-                    },
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      decoration: BoxDecoration(
-                        color: MyColorName.primaryLite.withOpacity(0.08),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          pickImage(ImageSource.camera, type);
+                        },
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: MyColorName.primaryLite.withOpacity(0.3),
-                            width: 1),
-                      ),
-                      child: Column(
-                        children: const [
-                          Icon(Icons.camera_alt_outlined,
-                              color: MyColorName.primaryLite, size: 28),
-                          SizedBox(height: 6),
-                          Text('Camera',
-                              style: TextStyle(
-                                  color: MyColorName.primaryLite,
-                                  fontWeight: FontWeight.w500)),
-                        ],
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          decoration: BoxDecoration(
+                            color: MyColorName.primaryLite.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: MyColorName.primaryLite.withOpacity(0.3),
+                                width: 1),
+                          ),
+                          child: Column(
+                            children: const [
+                              Icon(Icons.camera_alt_outlined,
+                                  color: MyColorName.primaryLite, size: 28),
+                              SizedBox(height: 6),
+                              Text('Camera',
+                                  style: TextStyle(
+                                      color: MyColorName.primaryLite,
+                                      fontWeight: FontWeight.w500)),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
+                const SizedBox(height: 8),
               ],
             ),
-            const SizedBox(height: 8),
-          ],
+          ),
         ),
       ),
     );
@@ -1192,8 +1238,7 @@ class _SignUpScrState extends State<SignUpScr> {
 
     if (picked != null) {
       setState(() {
-        startDate = picked;
-        edobCon.text = DateFormat("dd-MM-yyyy").format(startDate);
+        edobCon.text = DateFormat("dd-MM-yyyy").format(picked);
       });
     }
   }

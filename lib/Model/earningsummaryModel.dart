@@ -246,6 +246,7 @@ class Summary {
   AdminCommission? adminCommission;
   AdminCommission? gst;
   String? netEarnings;
+  int? estimatedRides;
 
   Summary(
       {this.totalRides,
@@ -263,6 +264,7 @@ class Summary {
     gst =
         json['gst'] != null ? new AdminCommission.fromJson(json['gst']) : null;
     netEarnings = json['net_earnings'];
+    estimatedRides = int.tryParse('${json['estimated_rides']}');
   }
 
   Map<String, dynamic> toJson() {

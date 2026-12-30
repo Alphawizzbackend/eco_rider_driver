@@ -30,6 +30,11 @@ class _ReferEarnState extends State<ReferEarn> {
   late Future<ReferralModel?> _referralFuture;
 
   @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  @override
   void initState() {
     super.initState();
     getSaved();
@@ -47,8 +52,9 @@ class _ReferEarnState extends State<ReferEarn> {
     bool isNetwork = await isNetworkAvailable();
     if (isNetwork) {
       try {
-        var res =
-            await http.get(Uri.parse(baseUrl1 + "payment/get_reffer_amount"));
+        var res = await http
+            .get(Uri.parse(baseUrl1 + "payment/get_reffer_amount"))
+            .timeout(const Duration(seconds: 30));
         Map response = jsonDecode(res.body);
         setState(() {
           loading = false;
@@ -56,7 +62,7 @@ class _ReferEarnState extends State<ReferEarn> {
             msg = response['message'].toString();
           }
         });
-      } on TimeoutException catch (_) {
+      } catch (_) {
         setSnackbar("Something Went Wrong", context);
         setState(() {
           loading = false;
@@ -77,7 +83,8 @@ class _ReferEarnState extends State<ReferEarn> {
     );
     request.fields['driver_id'] = curUserId.toString();
     try {
-      http.StreamedResponse response = await request.send();
+      http.StreamedResponse response =
+          await request.send().timeout(const Duration(seconds: 30));
       var responseBody = await response.stream.bytesToString();
       var jsonData = jsonDecode(responseBody);
       if (response.statusCode == 200) {
@@ -99,7 +106,7 @@ class _ReferEarnState extends State<ReferEarn> {
           getTranslated(context, "ReferEarn") ?? 'Refer & Earn',
           style: const TextStyle(color: Colors.white, fontSize: 16.0),
         ),
-        backgroundColor: const Color(0xffF36B21),
+        backgroundColor: const Color(0xFFF25019),
         iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: SingleChildScrollView(
@@ -111,7 +118,7 @@ class _ReferEarnState extends State<ReferEarn> {
             Container(
               width: double.infinity,
               decoration: BoxDecoration(
-                color: const Color(0xffF36B21),
+                color: const Color(0xFFF25019),
                 borderRadius: BorderRadius.circular(16),
               ),
               clipBehavior: Clip.hardEdge,
@@ -139,7 +146,7 @@ class _ReferEarnState extends State<ReferEarn> {
                           Text(
                             msg.isNotEmpty
                                 ? msg
-                                : "Earn upto ₹50 per\nfriend you invite",
+                                : "Earn up to ₹50 per\nfriend you invite",
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               color: Colors.white,
@@ -161,18 +168,24 @@ class _ReferEarnState extends State<ReferEarn> {
                               mainAxisSize: MainAxisSize.min,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(
-                                  refer.isNotEmpty ? refer : "------",
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 2,
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      refer.isNotEmpty ? refer : "------",
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 2,
+                                      ),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
                                 GestureDetector(
                                   onTap: () {
+                                    if (refer.isEmpty) return;
                                     Clipboard.setData(
                                         ClipboardData(text: refer));
                                     UI.setSnackBar("Code Copied", context);
@@ -200,7 +213,7 @@ class _ReferEarnState extends State<ReferEarn> {
               width: double.infinity,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xffF36B21),
+                  backgroundColor: const Color(0xFFF25019),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -238,7 +251,7 @@ class _ReferEarnState extends State<ReferEarn> {
                   return const Center(
                       child: Padding(
                     padding: EdgeInsets.all(32.0),
-                    child: CircularProgressIndicator(color: Color(0xffF36B21)),
+                    child: CircularProgressIndicator(color: Color(0xFFF25019)),
                   ));
                 }
                 if (!snapshot.hasData || snapshot.data == null) {
@@ -292,7 +305,7 @@ class _ReferEarnState extends State<ReferEarn> {
                                   ),
                                   child: const Icon(
                                     Icons.person,
-                                    color: Color(0xffF36B21),
+                                    color: Color(0xFFF25019),
                                     size: 26,
                                   ),
                                 ),
@@ -365,7 +378,7 @@ class _ReferEarnState extends State<ReferEarn> {
                                         style: const TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xffF36B21),
+                                          color: Color(0xFFF25019),
                                         ),
                                       ),
                                     ],
@@ -388,7 +401,7 @@ class _ReferEarnState extends State<ReferEarn> {
                                         style: const TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xffF36B21),
+                                          color: Color(0xFFF25019),
                                         ),
                                       ),
                                     ],

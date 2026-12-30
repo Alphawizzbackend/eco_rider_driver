@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -9,14 +7,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:http/http.dart' show runWithClient;
+import 'package:http/io_client.dart';
 import 'package:provider/provider.dart';
+import 'package:pristine_andaman_driver/Auth/Login/UI/LoginScreen.dart';
 import 'package:pristine_andaman_driver/Auth/Login/UI/login_page.dart';
 import 'package:pristine_andaman_driver/DrawerPages/Home/offline_page.dart';
+import 'package:pristine_andaman_driver/DrawerPages/Profile/my_profile.dart';
 import 'package:pristine_andaman_driver/Provider/UserProvider.dart';
 import 'package:pristine_andaman_driver/Theme/style.dart';
 import 'package:pristine_andaman_driver/utils/Demo_Localization.dart';
 import 'package:pristine_andaman_driver/utils/PushNotificationService.dart';
 import 'package:pristine_andaman_driver/utils/Session.dart';
+import 'package:pristine_andaman_driver/utils/auth_session.dart';
 import 'package:pristine_andaman_driver/utils/common.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart';
 
@@ -31,14 +34,24 @@ import 'Locale/locale.dart';
 import 'Routes/page_routes.dart';
 import 'map_utils.dart';
 
-void main() async {
+// Every http call of the app gets the login token through AuthClient.
+void main() => runWithClient(_startApp, () => AuthClient(IOClient()));
+
+void _startApp() async {
   WidgetsFlutterBinding.ensureInitialized();
+  AuthSession.onEnded = (message) =>
+      NavigationService.navigatorKey.currentState?.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => LoginScreen(notice: message)),
+          (route) => false);
+  AuthSession.onRejected = () =>
+      NavigationService.navigatorKey.currentState?.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => MyProfilePage()),
+          (route) => false);
   final prefs = await SharedPreferences.getInstance();
   MapUtils.getMarkerPic();
   MobileAds.instance.initialize();
   String? locale = prefs.getString('locale');
   bool? isDark = prefs.getBool('theme');
-  HttpOverrides.global = MyHttpOverrides();
   await Firebase.initializeApp();
   FirebaseMessaging.onBackgroundMessage(myForgroundMessageHandler);
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
@@ -135,9 +148,9 @@ class _WhyTaxiDriverState extends State<WhyTaxiDriver> {
                     'Splash': (BuildContext context) => SplashScreen(),
                   },
                   localeResolutionCallback: (locale, supportedLocales) {
+                    if (locale == null) return supportedLocales.first;
                     for (var supportedLocale in supportedLocales) {
-                      if (supportedLocale.languageCode ==
-                              locale!.languageCode &&
+                      if (supportedLocale.languageCode == locale.languageCode &&
                           supportedLocale.countryCode == locale.countryCode) {
                         return supportedLocale;
                       }
@@ -158,15 +171,6 @@ class _WhyTaxiDriverState extends State<WhyTaxiDriver> {
         ),
       );
     });
-  }
-}
-
-class MyHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    return super.createHttpClient(context)
-      ..badCertificateCallback =
-          (X509Certificate cert, String host, int port) => true;
   }
 }
 

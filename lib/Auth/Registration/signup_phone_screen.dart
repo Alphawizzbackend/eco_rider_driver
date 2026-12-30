@@ -5,7 +5,10 @@ import 'package:http/http.dart' as http;
 
 import '../../Api/CustomeButton.dart';
 import '../../utils/colors.dart';
+import '../../utils/test_otp.dart';
 import 'signup_otp_screen.dart';
+import 'package:pristine_andaman_driver/utils/constant.dart'
+    show serverRoot, timeOut;
 
 class SignupPhoneScreen extends StatefulWidget {
   const SignupPhoneScreen({Key? key}) : super(key: key);
@@ -25,24 +28,22 @@ class _SignupPhoneScreenState extends State<SignupPhoneScreen> {
       var request = http.MultipartRequest(
         'POST',
         Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/Authentication/api_driver_register_send_otp'),
+            '${serverRoot}api/Authentication/api_driver_register_send_otp'),
       );
       request.fields.addAll({'user_phone': _phoneController.text.trim()});
 
-      final response = await request.send();
+      final response = await request.send().timeout(Duration(seconds: timeOut));
       final body = await response.stream.bytesToString();
-      final data = json.decode(body);
+      final data = TestOtp.read(json.decode(body));
 
       if (!mounted) return;
 
       if (data['status'] == true) {
-        final otp = data['otp'].toString();
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => SignupOtpScreen(
               mobile: _phoneController.text.trim(),
-              otp: otp,
             ),
           ),
         );

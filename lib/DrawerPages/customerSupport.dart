@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../Api/CustomeButton.dart';
 import '../Theme/style.dart';
 import '../utils/new_utils/loadingwidget.dart';
+import 'package:pristine_andaman_driver/utils/Session.dart' show setSnackbar;
+import 'package:pristine_andaman_driver/utils/constant.dart' show serverRoot;
 
 class SupportScr extends StatefulWidget {
   const SupportScr({Key? key}) : super(key: key);
@@ -14,6 +16,11 @@ class SupportScr extends StatefulWidget {
 }
 
 class _SupportScrState extends State<SupportScr> {
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   @override
   void initState() {
     // TODO: implement initState
@@ -46,17 +53,10 @@ class _SupportScrState extends State<SupportScr> {
                             const EdgeInsets.only(left: 20, right: 20, top: 20),
                         child: Column(
                           children: [
-                            Container(
-                              width: 150,
-                              height: 150,
-                              decoration: BoxDecoration(
-
-                                  // shape: BoxShape.circle,
-
-                                  image: DecorationImage(
-                                      image: AssetImage(
-                                          'assets/images/supportIcon.png'),
-                                      fit: BoxFit.fill)),
+                            Icon(
+                              Icons.support_agent,
+                              size: 120,
+                              color: AppTheme.secondaryColor,
                             ),
                             SizedBox(
                               height: 20,
@@ -75,15 +75,8 @@ class _SupportScrState extends State<SupportScr> {
                             ),
                             Center(
                               child: Text(
-                                'Lorem Ipsum is simply dummy text of the',
-                                style: TextStyle(
-                                    fontSize: 15,
-                                    color: AppTheme.secondaryColor),
-                              ),
-                            ),
-                            Center(
-                              child: Text(
-                                'printing and typesetting industry.',
+                                'Call or email us, our support team will help you.',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
                                     fontSize: 15,
                                     color: AppTheme.secondaryColor),
@@ -105,10 +98,11 @@ class _SupportScrState extends State<SupportScr> {
                                 ),
                                 InkWell(
                                   onTap: () {
-                                    _makePhoneCall("tel:${mobilee.toString()}");
+                                    if (mobilee == null) return;
+                                    _open("tel:${mobilee.toString()}");
                                   },
                                   child: Text(
-                                    '+ ${mobilee ?? ""}',
+                                    '${mobilee ?? "Not available"}',
                                     style: TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w400,
@@ -131,9 +125,14 @@ class _SupportScrState extends State<SupportScr> {
                                 SizedBox(
                                   width: 5,
                                 ),
-                                InkWell(
+                                Flexible(
+                                    child: InkWell(
                                   onTap: () {
-                                    _sendEmail(emaill);
+                                    if (emaill == null) return;
+                                    _open(Uri(
+                                            scheme: 'mailto',
+                                            path: emaill.toString())
+                                        .toString());
                                   },
                                   child: Text(
                                     '${emaill ?? ""}',
@@ -142,7 +141,7 @@ class _SupportScrState extends State<SupportScr> {
                                         fontWeight: FontWeight.w400,
                                         color: AppTheme.secondaryColor),
                                   ),
-                                ),
+                                )),
                               ],
                             ),
                             SizedBox(
@@ -177,53 +176,43 @@ class _SupportScrState extends State<SupportScr> {
     var headers = {
       'Cookie': 'ci_session=6c0fcaf4599389035573c1a4171e5a8fb5c97331'
     };
-    var request = http.MultipartRequest(
-        'POST',
-        Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/Authentication/apiCustomerSupport'));
+    var request = http.MultipartRequest('POST',
+        Uri.parse('${serverRoot}api/Authentication/apiCustomerSupport'));
 
     request.headers.addAll(headers);
 
-    http.StreamedResponse response = await request.send();
+    try {
+      http.StreamedResponse response =
+          await request.send().timeout(const Duration(seconds: 30));
 
     if (response.statusCode == 200) {
       var result = await response.stream.bytesToString();
       var finalresult = jsonDecode(result);
 
-      if (finalresult['status'] == true) {
-        setState(() {
-          mobilee = finalresult['data']['user_number'];
-          emaill = finalresult['data']['email'];
-          isLoading = false;
-        });
+        if (finalresult['status'] == true) {
+          setState(() {
+            final data = finalresult['data'];
+            final phone = data['driver_number']?.toString() ?? '';
+            mobilee = phone.isNotEmpty ? phone : data['user_number'];
+            emaill = data['email'];
+          });
+        }
       } else {
-        setState(() {
-          isLoading = false;
-        });
+        setSnackbar("Something Went Wrong", context);
       }
-    } else {
-      print(response.reasonPhrase);
+    } catch (_) {
+      setSnackbar("Something Went Wrong", context);
+    } finally {
+      setState(() {
+        isLoading = false;
+      });
     }
   }
 
-  _makePhoneCall(String phoneNumber) async {
-    if (await launch(phoneNumber)) {
-      await launch(phoneNumber);
-    } else {
-      throw 'Could not launch $phoneNumber';
-    }
-  }
-
-  _sendEmail(String emailAddress) async {
-    final Uri emailLaunchUri = Uri(
-      scheme: 'mailto',
-      path: emailAddress,
-    );
-
-    if (await launch(emailLaunchUri.toString())) {
-      await launch(emailLaunchUri.toString());
-    } else {
-      throw 'Could not launch $emailAddress';
-    }
+  Future<void> _open(String url) async {
+    try {
+      if (await launch(url)) return;
+    } catch (_) {}
+    setSnackbar("Unable to open. Please try again.", context);
   }
 }

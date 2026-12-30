@@ -1,9 +1,9 @@
-import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:pristine_andaman_driver/utils/new_utils/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:pristine_andaman_driver/utils/ApiBaseHelper.dart';
+import 'package:http/http.dart' show post;
+import 'package:pristine_andaman_driver/utils/auth_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sizer/sizer.dart';
 import 'colors.dart';
@@ -23,16 +23,23 @@ class Common {
   }
 
   static logoutApi() async {
-    DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-    AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-    Map data = {
-      "driver_id": curUserId,
-      "device_id": androidInfo.id.toString(),
-    };
-    print('logout:_____${data}______');
-    ApiBaseHelper()
-        .postAPICall(Uri.parse(baseUrl + "logout"), data)
-        .then((value) {});
+    // Read first: the caller clears the session right after this call.
+    final driverId = curUserId;
+    final token = AuthSession.token;
+    final cleared = AuthSession.clear();
+    try {
+      if (token != null) {
+        await post(Uri.parse(baseUrl + "logout"), headers: {
+          'Authorization': 'Bearer $token'
+        }, body: {
+          "driver_id": driverId ?? '',
+          "device_id": await currentDeviceId(),
+        }).timeout(Duration(seconds: timeOut));
+      }
+      await cleared;
+    } catch (e) {
+      debugPrint('logout failed: ${e.runtimeType}');
+    }
   }
 }
 
@@ -130,6 +137,31 @@ class DateFormatter extends TextInputFormatter {
     return TextEditingValue(
       text: cText,
       selection: TextSelection.collapsed(offset: selectionIndex),
+    );
+  }
+}
+
+/// Shown until the admin has verified the driver's documents.
+class UnverifiedBadge extends StatelessWidget {
+  /// The driver's is_verified value, empty until the profile has loaded.
+  final String verified;
+
+  const UnverifiedBadge(this.verified, {Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    if (verified == "" || verified == "1") return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        "Unverified",
+        style: TextStyle(
+            color: Colors.red.shade800, fontSize: 12, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }

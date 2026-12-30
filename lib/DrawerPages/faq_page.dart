@@ -1,20 +1,14 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:animation_wrappers/animation_wrappers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_html/flutter_html.dart';
 import 'package:pristine_andaman_driver/utils/colors.dart';
-import 'package:pristine_andaman_driver/utils/new_utils/ui.dart';
 import 'package:pristine_andaman_driver/DrawerPages/Settings/rules.dart';
 import 'package:pristine_andaman_driver/Locale/strings_enum.dart';
-import 'package:pristine_andaman_driver/Locale/locale.dart';
-import 'package:pristine_andaman_driver/Theme/style.dart';
-import 'package:pristine_andaman_driver/utils/ApiBaseHelper.dart';
 import 'package:pristine_andaman_driver/utils/Session.dart';
-import 'package:pristine_andaman_driver/utils/common.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart';
 import 'package:pristine_andaman_driver/utils/widget.dart';
-import 'app_drawer.dart';
 import 'package:http/http.dart' as http;
 
 class FAQs {
@@ -31,46 +25,41 @@ class FaqPage extends StatefulWidget {
 
 class _FaqPageState extends State<FaqPage> {
   @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  @override
   void initState() {
     super.initState();
     getFaq();
   }
 
-  ApiBaseHelper apiBase = new ApiBaseHelper();
-  bool isNetwork = false;
+  bool loading = true;
   List<RuleModel> ruleList = [];
+  bool _failed = false;
+
   getFaq() async {
-    await App.init();
-    isNetwork = await isNetworkAvailable();
-    if (isNetwork) {
-      try {
-        Map data;
-        data = {
-          "user_id": curUserId,
-        };
-        print('parms:_____${data}______');
-        var res = await http.get(Uri.parse(baseUrl + "needhelpdriver"));
-        print('baseurl:_____${res}______');
-        Map response = jsonDecode(res.body);
-        print(response);
-        print(response);
-        bool status = true;
-        String msg = response['message'];
-        // UI.setSnackBar(msg, context);
-        if (response['status']) {
-          for (var v in response['need_help']) {
-            setState(() {
-              ruleList
-                  .add(new RuleModel(v['id'], v['title'], v['description']));
-            });
-          }
-        } else {}
-      } on TimeoutException catch (_) {
-        UI.setSnackBar("Something Went Wrong", context);
-      }
-    } else {
-      UI.setSnackBar("No Internet Connection", context);
+    setState(() {
+      loading = true;
+      _failed = false;
+    });
+    try {
+      final res = await http
+          .get(Uri.parse(baseUrl + "needhelpdriver"))
+          .timeout(const Duration(seconds: 30));
+      final Map response = jsonDecode(res.body);
+      if (res.statusCode != 200) throw const FormatException();
+      final rows = response['status'] == true ? response['need_help'] : [];
+      ruleList = [
+        for (var v in rows)
+          RuleModel(v['id'].toString(), (v['title'] ?? '').toString(),
+              (v['description'] ?? '').toString())
+      ];
+    } catch (_) {
+      _failed = true;
     }
+    setState(() => loading = false);
   }
 
   @override
@@ -121,19 +110,20 @@ class _FaqPageState extends State<FaqPage> {
                           decoration:
                               boxDecoration(radius: 10, showShadow: true),
                           margin: EdgeInsets.all(getWidth(10)),
-                          child: ExpansionTile(
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: ExpansionTile(
                             tilePadding: EdgeInsets.symmetric(
                                 horizontal: 20, vertical: 4),
                             title: Text(
-                              getString1(ruleList[index].title),
+                              ruleList[index].title.trim(),
                               style: theme.textTheme.titleLarge,
                             ),
                             children: [
                               Padding(
                                 padding: EdgeInsets.symmetric(
                                     horizontal: 20, vertical: 10),
-                                child: Text(
-                                    getString1(ruleList[index].description)),
+                                child: faqAnswer(ruleList[index].description),
                               )
                             ],
                             expandedAlignment: Alignment.centerLeft,
@@ -142,12 +132,23 @@ class _FaqPageState extends State<FaqPage> {
                               color: theme.primaryColor,
                               size: 20,
                             ),
-                          ),
+                          )),
                         ),
                       ),
                     )
                   : Center(
-                      child: CircularProgressIndicator(),
+                      child: loading
+                          ? CircularProgressIndicator()
+                          : _failed
+                              ? Column(
+                                  children: [
+                                    Text("The questions could not be loaded."),
+                                    TextButton(
+                                        onPressed: getFaq,
+                                        child: Text("Try Again")),
+                                  ],
+                                )
+                              : Text("No FAQs available"),
                     )
             ],
           ),
@@ -158,4 +159,13 @@ class _FaqPageState extends State<FaqPage> {
       ),
     );
   }
+}
+
+final _markup = RegExp(r'<[a-zA-Z/][^>]*>|&[a-zA-Z#0-9]+;');
+
+/// Answers are plain text; some older ones contain HTML. Neither shows tags,
+/// and the line breaks of the plain ones stay.
+Widget faqAnswer(String answer) {
+  final text = answer.trim();
+  return _markup.hasMatch(text) ? Html(data: text) : Text(text);
 }

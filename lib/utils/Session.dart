@@ -24,12 +24,7 @@ setPrefrenceBool(String key, bool value) async {
 
 Future<bool> isNetworkAvailable() async {
   var connectivityResult = await (Connectivity().checkConnectivity());
-  if (connectivityResult == ConnectivityResult.mobile) {
-    return true;
-  } else if (connectivityResult == ConnectivityResult.wifi) {
-    return true;
-  }
-  return false;
+  return connectivityResult != ConnectivityResult.none;
 }
 
 shadow() {
@@ -42,16 +37,12 @@ shadow() {
 
 placeHolder(double height) {
   return AssetImage(
-    'assets/images/placeholder.png',
+    'assets/user.png',
   );
 }
 
 erroWidget(double size) {
-  return Image.asset(
-    'assets/images/placeholder.png',
-    height: size,
-    width: size,
-  );
+  return errorWidget(size);
 }
 
 errorWidget(double size) {
@@ -63,14 +54,15 @@ errorWidget(double size) {
 }
 
 noIntImage() {
-  return Image.asset(
-    'assets/images/no_internet.svg',
-    fit: BoxFit.contain,
+  return Icon(
+    Icons.wifi_off_rounded,
+    size: 80,
     color: MyColorName.primaryDark,
   );
 }
 
 setSnackbar(String msg, BuildContext context) {
+  if (!context.mounted) return;
   ScaffoldMessenger.of(context).clearSnackBars();
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: text(
@@ -291,14 +283,15 @@ String parseString(name) {
 
 String getDate(date) {
   String temp = "";
-  if (date != null && date != "" && date.length > 12) {
-    print(date.toString() + "_");
+  if (date != null &&
+      date != "" &&
+      date.length > 12 &&
+      DateTime.tryParse(date.toString()) != null) {
     temp = DateFormat.yMEd().format(DateTime.parse(date.toString()));
     if (date.toString().contains(":")) {
       temp += " " + DateFormat.jm().format(DateTime.parse(date.toString()));
     }
 
-    print("TEMP:::::: $date");
   } else {
     temp = "";
   }
@@ -349,12 +342,12 @@ String getDate2(date) {
 
 String getDate1(date) {
   String temp = "";
-  if (date != null && date != "") {
+  if (date != null && DateTime.tryParse(date.toString()) != null) {
     temp = DateFormat.yMMMMEEEEd().format(DateTime.parse(date.toString())) +
         " at " +
         DateFormat.Hm().format(DateTime.parse(date.toString()));
   } else {
-    temp = "Not Data";
+    temp = "";
   }
   return temp;
 }

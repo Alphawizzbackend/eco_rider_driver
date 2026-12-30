@@ -583,8 +583,6 @@ Widget customdwithoutBackScr11(BuildContext context, String titlee, bool val) {
                             if (value == true) {
                               setState(
                                 () {
-                                  print(
-                                      "===my technic=======${value}===============");
                                   _switchValue = value;
                                   activeDeactive(value);
                                 },
@@ -592,8 +590,6 @@ Widget customdwithoutBackScr11(BuildContext context, String titlee, bool val) {
                             } else {
                               setState(
                                 () {
-                                  print(
-                                      "===my technic=======${value}===============");
                                   _switchValue = value;
 
                                   activeDeactive(value);
@@ -676,7 +672,7 @@ Widget customdecorationhomeScreen(BuildContext context, String titlee) {
                             ));
                       },
                       child: Image.asset(
-                        'assets/images/notification.png',
+                        'assets/notificationicon.png',
                         scale: 1.5,
                       ))
                 ],
@@ -741,11 +737,8 @@ Future<void> activeDeactive(bool val) async {
   request.headers.addAll(headers);
 
   http.StreamedResponse response = await request.send();
-  print("===my technic=======${request.url}===============");
-  print("===my technic=======${request.fields}===============");
   if (response.statusCode == 200) {
     var result = await response.stream.bytesToString();
-    print("===my technic=======${result}===============");
     var finalResult = jsonDecode(result);
     if (finalResult['status'] == true) {
       Fluttertoast.showToast(msg: finalResult['message'].toString());
@@ -755,7 +748,5 @@ Future<void> activeDeactive(bool val) async {
         val,
       );
     }
-  } else {
-    print(response.reasonPhrase);
-  }
+  } else {}
 }

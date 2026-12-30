@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:pristine_andaman_driver/utils/new_utils/ui.dart';
 import '../../login_navigator.dart';
 import 'verification_interactor.dart';
 import 'verification_ui.dart';
 
 class VerificationPage extends StatefulWidget {
-  String mobile,otp;
+  final String mobile;
 
-  VerificationPage(this.mobile, this.otp);
+  VerificationPage(this.mobile);
 
   @override
   _VerificationPageState createState() => _VerificationPageState();
@@ -17,7 +16,7 @@ class _VerificationPageState extends State<VerificationPage>
     implements VerificationInteractor {
   @override
   Widget build(BuildContext context) {
-    return VerificationUI(this,widget.mobile,widget.otp);
+    return VerificationUI(this, widget.mobile);
   }
 
   @override

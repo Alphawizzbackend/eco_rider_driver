@@ -39,7 +39,7 @@ class SlideToastState extends State<SlideToast>
     _controller.forward();
 
     Future.delayed(const Duration(seconds: 2), () {
-      if(!close){
+      if (mounted && !close) {
         _controller.reverse();
         _controller.addStatusListener((status) {
           if (status == AnimationStatus.dismissed) {
@@ -102,6 +102,7 @@ class SlideToastState extends State<SlideToast>
                       ),
                     ),
                     IconButton(onPressed: (){
+                      if (close) return;
                       close = true;
                       _controller.reverse();
                       _controller.addStatusListener((status) {

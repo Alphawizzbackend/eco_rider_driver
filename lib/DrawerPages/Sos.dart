@@ -103,7 +103,7 @@ class _ReferListScreenState extends State<ReferListScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text("Refferal Name: ${item.referrerName ?? ''}",
+                      Text("Referral Name: ${item.referrerName ?? ''}",
                           style: TextStyle(
                               color: MyColorName.primaryLite,
                               fontWeight: FontWeight.w600)),
@@ -111,7 +111,7 @@ class _ReferListScreenState extends State<ReferListScreen> {
                           style: TextStyle(
                               color: MyColorName.primaryLite,
                               fontWeight: FontWeight.w600)),
-                      Text("Refferal Amount : ₹${item.referralBonus ?? ''}",
+                      Text("Referral Amount : ₹${item.referralBonus ?? ''}",
                           style: TextStyle(
                               color: MyColorName.primaryLite,
                               fontWeight: FontWeight.w600)),

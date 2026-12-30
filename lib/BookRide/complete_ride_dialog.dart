@@ -37,10 +37,7 @@ class _CompleteRideDialogState extends State<CompleteRideDialog> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: WillPopScope(
-        onWillPop: () async {
-          Navigator.pop(context);
-          return Future.value();
-        },
+        onWillPop: () async => true,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -88,7 +85,8 @@ class _CompleteRideDialogState extends State<CompleteRideDialog> {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(50),
                           child: Image.network(
-                            widget.model.userImage.toString(),
+                            (widget.model.userImage1 ?? widget.model.userImage)
+                                .toString(),
                             height: 64,
                             width: 64,
                             fit: BoxFit.cover,
@@ -111,7 +109,7 @@ class _CompleteRideDialogState extends State<CompleteRideDialog> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${widget.model.username}',
+                                '${widget.model.username ?? 'Customer'}',
                                 style: theme.textTheme.titleMedium!.copyWith(
                                     fontWeight: FontWeight.bold, fontSize: 16),
                                 maxLines: 1,
@@ -173,7 +171,7 @@ class _CompleteRideDialogState extends State<CompleteRideDialog> {
                             icon: Icons.account_balance_wallet_rounded,
                             iconColor: Colors.green[700]!,
                             label: getTranslated(context, 'PAYMENT_VIA') ?? 'Payment Via',
-                            value: '${widget.model.paymentMedia}',
+                            value: '${widget.model.paymentMedia ?? '-'}',
                             valueColor: Colors.green[700]!,
                           ),
                         ),
@@ -601,7 +599,6 @@ class _RateRideDialog1State extends State<RateRideDialog1> {
                     ),
                     itemPadding: EdgeInsets.zero,
                     onRatingUpdate: (rating1) {
-                      print(rating1);
                       setState(() {
                         rating = rating1;
                       });

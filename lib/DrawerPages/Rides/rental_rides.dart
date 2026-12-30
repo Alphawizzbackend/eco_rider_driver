@@ -154,14 +154,12 @@ class _RentalRidesState extends State<RentalRides> {
             lastLat = latitude;
             print('driver location update');
             apiBase.postAPICall(
-                Uri.parse(
-                    "https://developmentalphawizz.com/eco_rider/api/Payment/driver_last_lat_lang"),
-                {
-                  "driver_id": curUserId,
-                  "booking_id": rideList[indexSelected!].bookingId,
-                  "lat": latitude.toString(),
-                  "lang": longitude.toString(),
-                }).then((value) {});
+                Uri.parse("${serverRoot}api/Payment/driver_last_lat_lang"), {
+              "driver_id": curUserId,
+              "booking_id": rideList[indexSelected!].bookingId,
+              "lat": latitude.toString(),
+              "lang": longitude.toString(),
+            }).then((value) {});
           }
         }
       }

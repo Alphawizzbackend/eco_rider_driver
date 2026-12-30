@@ -18,8 +18,29 @@ class GetLocation {
   String firstLocation = "", lat = "", lng = "";
   ValueChanged onResult;
   bool status;
-  GetLocation(this.context, this.onResult, {this.status = false});
+
+  /// Called with a message when the location cannot be read
+  /// (GPS off or permission denied).
+  ValueChanged<String>? onError;
+  StreamSubscription<LocationData>? _subscription;
+  bool _disposed = false;
+  GetLocation(this.context, this.onResult, {this.status = false, this.onError});
+
+  void dispose() {
+    _disposed = true;
+    _subscription?.cancel();
+    _subscription = null;
+  }
+
   Future<void> getLoc() async {
+    try {
+      await _getLoc();
+    } catch (_) {
+      if (!_disposed) onError?.call("Unable to get your location");
+    }
+  }
+
+  Future<void> _getLoc() async {
     bool _serviceEnabled;
     PermissionStatus _permissionGranted;
 
@@ -27,7 +48,7 @@ class GetLocation {
     if (!_serviceEnabled) {
       _serviceEnabled = await location1.requestService();
       if (!_serviceEnabled) {
-        print('ek');
+        if (!_disposed) onError?.call("Please turn on your location (GPS)");
         return;
       }
     }
@@ -88,10 +109,12 @@ class GetLocation {
         );
       });*/
       _permissionGranted = await location1.requestPermission();
-      if (_permissionGranted != PermissionStatus.granted) {
-        print('no');
-        return;
-      }
+    }
+    if (_permissionGranted != PermissionStatus.granted &&
+        _permissionGranted != PermissionStatus.grantedLimited) {
+      if (!_disposed)
+        onError?.call("Please allow location permission to continue");
+      return;
     }
     /*  bool enableBackground = await location1.isBackgroundModeEnabled();
     if(!enableBackground){
@@ -137,7 +160,12 @@ class GetLocation {
       title: "Location Access",
       description: "This app fetching location in background",
     );
-    location1.onLocationChanged.listen((LocationData currentLocation) {
+    if (_disposed) return;
+    _subscription?.cancel();
+    _subscription =
+        location1.onLocationChanged.listen((LocationData currentLocation) {
+      if (currentLocation.latitude == null || currentLocation.longitude == null)
+        return;
       // print("${currentLocation.latitude} : ${currentLocation.longitude}");
       _currentPosition = currentLocation;
       // print(currentLocation.latitude);
@@ -146,6 +174,7 @@ class GetLocation {
       updateLocation();
       _getAddress(_currentPosition!.latitude, _currentPosition!.longitude)
           .then((value) {
+        if (_disposed) return;
         _address = "${value.first.streetAddress}";
         firstLocation = value.first.city.toString();
         // print(_address);
@@ -153,7 +182,6 @@ class GetLocation {
         if (latitude != _currentPosition!.latitude) {
           latitudeTemp = _currentPosition!.latitude!;
           longitudeTemp = _currentPosition!.longitude!;
-          print("ok");
           onResult(value);
         } else {
           if (status) {
@@ -172,6 +200,7 @@ class GetLocation {
   bool isNetwork = false;
 
   updateLocation() async {
+    if (curUserId == null) return;
     await App.init();
     isNetwork = await isNetworkAvailable();
     if (isNetwork) {
@@ -184,13 +213,18 @@ class GetLocation {
         };
         var response = await post(Uri.parse(baseUrl + "update_lat_lang_driver"),
             body: data);
-      } on TimeoutException catch (_) {}
-    } else {}
+      } catch (_) {}
+    }
   }
 
   Future<List<Address>> _getAddress(double? lat, double? lang) async {
-    Address add =
-        await GeoCode().reverseGeocoding(latitude: lat!, longitude: lang!);
-    return [add];
+    try {
+      Address add =
+          await GeoCode().reverseGeocoding(latitude: lat!, longitude: lang!);
+      return [add];
+    } catch (_) {
+      // The address lookup is optional; the coordinates are still usable.
+      return [Address()];
+    }
   }
 }

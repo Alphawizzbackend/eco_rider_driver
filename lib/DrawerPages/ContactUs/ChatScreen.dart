@@ -527,14 +527,15 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    currentContactId = widget.contactId;
+    final savedId = widget.contactId ?? '';
+    currentContactId = savedId.isEmpty ? null : savedId;
     _loadConversation();
     _startAutoRefresh();
   }
 
   void _startAutoRefresh() {
     _refreshTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (mounted && currentContactId != null) {
+      if (mounted) {
         _loadConversation(showLoader: false);
       }
     });
@@ -545,22 +546,12 @@ class _ChatScreenState extends State<ChatScreen> {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       String contactKey = 'contact_id_${widget.bookingId}';
       await prefs.setString(contactKey, contactId);
-      print('Saved contactId: $contactId for key: $contactKey');
     } catch (e) {
-      print('Error saving contactId: $e');
+      debugPrint('Error saving contactId: $e');
     }
   }
 
   Future<void> _loadConversation({bool showLoader = true}) async {
-    if (currentContactId == null) {
-      if (showLoader && mounted) {
-        setState(() {
-          isLoading = false;
-        });
-      }
-      return;
-    }
-
     if (showLoader && mounted) {
       setState(() {
         isLoading = true;
@@ -573,64 +564,64 @@ class _ChatScreenState extends State<ChatScreen> {
       };
       var request = http.MultipartRequest(
         'POST',
-        Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/Authentication/getConversation'),
+        Uri.parse('${serverRoot}api/Authentication/getConversation'),
       );
       request.fields.addAll({
         'user_id': widget.userId,
         'user_type': widget.userType,
-        'contact_id': currentContactId!,
+        // The server finds the chat by booking when no id is known yet.
+        if (currentContactId != null) 'contact_id': currentContactId!,
         'booking_id': widget.bookingId,
       });
-      print('getconverstaion____________ ${request.fields}');
       request.headers.addAll(headers);
 
-      http.StreamedResponse response = await request.send();
+      http.StreamedResponse response =
+          await request.send().timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print('Conversation response: $responseBody');
         Map<String, dynamic> jsonResponse = json.decode(responseBody);
 
         ChatModel chatModel = ChatModel.fromJson(jsonResponse);
+        bool hasNew = false;
 
         if (mounted) {
           setState(() {
             if (chatModel.data?.messages != null) {
+              hasNew = chatModel.data!.messages!.length != messages.length;
               messages = chatModel.data!.messages!;
             }
             if (chatModel.data?.conversation?.id != null) {
               conversationId = chatModel.data!.conversation!.id;
+              currentContactId = conversationId;
             }
             if (showLoader) {
               isLoading = false;
             }
           });
 
-          // Har baar scroll to bottom (chahe showLoader true ho ya false)
-          _scrollToBottom();
+          if (hasNew) _scrollToBottom();
         }
       } else {
         if (mounted && showLoader) {
           setState(() {
             isLoading = false;
           });
-          _showError('Failed to load conversation: ${response.reasonPhrase}');
+          _showError('Could not load the conversation');
         }
       }
     } catch (e) {
-      print('Error loading conversation: $e');
       if (mounted && showLoader) {
         setState(() {
           isLoading = false;
         });
-        _showError('Error loading conversation: $e');
+        _showError('Could not load the conversation');
       }
     }
   }
 
   Future<void> _sendMessage() async {
-    if (_messageController.text.trim().isEmpty) return;
+    if (isSending || _messageController.text.trim().isEmpty) return;
 
     String messageText = _messageController.text.trim();
     _messageController.clear();
@@ -648,8 +639,7 @@ class _ChatScreenState extends State<ChatScreen> {
       };
       var request = http.MultipartRequest(
         'POST',
-        Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/Authentication/create_conversation'),
+        Uri.parse('${serverRoot}api/Authentication/create_conversation'),
       );
       Map<String, String> fields = {
         'user_id': curUserId.toString(),
@@ -659,23 +649,28 @@ class _ChatScreenState extends State<ChatScreen> {
         'email': widget.contactEmail,
         'booking_id': widget.bookingId,
       };
-      print('createconversation_________________${fields}______');
 
       if (currentContactId != null) {
         fields['contact_id'] = currentContactId!;
       }
 
       request.fields.addAll(fields);
-      print('Sending message: ${request.fields}');
       request.headers.addAll(headers);
 
-      http.StreamedResponse response = await request.send();
+      http.StreamedResponse response =
+          await request.send().timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print('Message sent response: $responseBody');
 
         Map<String, dynamic> jsonResponse = json.decode(responseBody);
+
+        if (jsonResponse['status'] != true) {
+          _restoreMessage(messageText);
+          _showError((jsonResponse['message'] ?? 'Could not send the message')
+              .toString());
+          return;
+        }
 
         if (jsonResponse['data'] != null &&
             jsonResponse['data']['contact_id'] != null) {
@@ -694,11 +689,12 @@ class _ChatScreenState extends State<ChatScreen> {
         // Background mein conversation load karo without loader
         await _loadConversation(showLoader: false);
       } else {
-        _showError('Failed to send message: ${response.reasonPhrase}');
+        _restoreMessage(messageText);
+        _showError('Could not send the message');
       }
     } catch (e) {
-      print('Error sending message: $e');
-      _showError('Error sending message: $e');
+      _restoreMessage(messageText);
+      _showError('Could not send the message');
     } finally {
       // Sirf send button ki loading state band karo
       if (mounted) {
@@ -706,6 +702,13 @@ class _ChatScreenState extends State<ChatScreen> {
           isSending = false;
         });
       }
+    }
+  }
+
+  // Puts an unsent text back so that it can be sent again.
+  void _restoreMessage(String message) {
+    if (mounted && _messageController.text.isEmpty) {
+      _messageController.text = message;
     }
   }
 
@@ -882,7 +885,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           padding: const EdgeInsets.only(
                                               left: 12, bottom: 2, top: 6),
                                           child: Text(
-                                            widget.contactName,
+                                            'Customer',
                                             style: TextStyle(
                                               fontSize: 12,
                                               color: Colors.grey[600],
@@ -1002,7 +1005,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             child: TextField(
                               controller: _messageController,
                               enabled: !isSending,
-                              maxLines: null,
+                              minLines: 1,
+                              maxLines: 4,
                               keyboardType: TextInputType.multiline,
                               textCapitalization: TextCapitalization.sentences,
                               decoration: InputDecoration(

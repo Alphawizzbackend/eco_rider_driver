@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'dart:convert';
@@ -7,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
@@ -60,20 +60,22 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
   bool condition = false;
 
   @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  @override
   void initState() {
-    print('booking id--->${widget.bookingId}');
     /* Future.delayed(Duration(seconds: 5), () {
       Navigator.pushNamed(context, PageRoutes.rideBookedPage);
     });*/
     // TODO: implement initState
-    getLocation();
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
     PushNotificationService notificationService = new PushNotificationService(
         context: context,
         onResult: (result) {
-          print("boook" + result.toString());
           if (result.toString() == 'cancelled') {
             model = null;
             setState(() {});
@@ -95,6 +97,9 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
           }
         });
     notificationService.initialise();
+    notificationService.permissionAnswered.then((_) {
+      if (mounted) getLocation();
+    });
 
     // getBookingInfo("182");
     getProfile();
@@ -140,6 +145,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _location?.dispose();
     super.dispose();
   }
 
@@ -163,7 +169,6 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
       });
       if (response['status']) {
         var data = response["data"][0];
-        print(data);
         minimumBal =
             double.tryParse(data['wallet_amount']?.toString() ?? '') ?? 0.0;
       } else {
@@ -229,23 +234,18 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         "booking_id": tempRefer.toString(),
         "driver_id": curUserId.toString(),
       };
-      print("GET BOOKING ====== $params");
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "payment/get_booking_by_id"), params);
       setState(() {
         saveStatus = true;
         currentBookingStatus = response['status'];
       });
-      print("BOOKING STATUS === $currentBookingStatus");
       if (response['status']) {
         var v = response["data"];
         if (mounted && bookModel == null)
           setState(() {
             model = MyRideModel.fromJson(v);
           });
-        if (widget.bookingId != '') {
-          bookingStatus(model!.id.toString(), "1");
-        }
         /* showConfirm(RidesModel(v['id'], v['user_id'], v['username'], v['uneaque_id'], v['purpose'], v['pickup_area'],
             v['pickup_date'], v['drop_area'], v['pickup_time'], v['area'], v['landmark'], v['pickup_address'], v['drop_address'],
             v['taxi_type'], v['departure_time'], v['departure_date'], v['return_date'], v['flight_number'], v['package'],
@@ -277,7 +277,6 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
       Map params = {
         "user_id": curUserId,
       };
-      print('bjdbgbvhjbvg:_____${params}______');
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "payment/get_booking_details"), params);
       setState(() {
@@ -321,10 +320,8 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
       Map params = {
         "driver_id": curUserId,
       };
-      print("GET DRIVER BOOKING RIDE =======???? $params ");
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "Payment/get_driver_booking_ride"), params);
-      print(response);
       if (!mounted) return;
       setState(() {
         saveStatus = true;
@@ -373,7 +370,6 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
       });
     } catch (e) {
       _isNavigatingToRideInfo = false;
-      print("getCurrentInfo error: $e");
       if (!mounted) return;
       setState(() {
         saveStatus = true;
@@ -393,7 +389,6 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         "driver_id": curUserId,
         "type": "today",
       };
-      print("TODAY RIDE PARAM ==== $params");
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "Payment/get_todayride"), params);
 
@@ -403,8 +398,8 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
       if (response['status']) {
         var v = response["data"];
         setState(() {
-          totalAmount = response["total_amount"];
-          totalRide = response["total_ride"];
+          totalAmount = response["total_amount"]?.toString() ?? "";
+          totalRide = response["total_ride"]?.toString() ?? "";
         });
         /* showConfirm(RidesModel(v['id'], v['user_id'], v['username'], v['uneaque_id'], v['purpose'], v['pickup_area'],
             v['pickup_date'], v['drop_area'], v['pickup_time'], v['area'], v['landmark'], v['pickup_address'], v['drop_address'],
@@ -436,7 +431,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   text("Ride Info",
-                      fontSize: 10.sp,
+                      fontSize: 15.sp,
                       fontFamily: fontMedium,
                       textColor: Colors.black),
                   Divider(),
@@ -451,13 +446,16 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       text("Payment Mode : ",
-                          fontSize: 10.sp,
+                          fontSize: 15.sp,
                           fontFamily: fontMedium,
                           textColor: Colors.black),
-                      text(model.transaction!,
-                          fontSize: 10.sp,
-                          fontFamily: fontMedium,
-                          textColor: Colors.black),
+                      Flexible(
+                        child: text(model.transaction!,
+                            fontSize: 15.sp,
+                            fontFamily: fontMedium,
+                            textColor: Colors.black,
+                            isEnd: true),
+                      ),
                     ],
                   ),
                   boxHeight(10),
@@ -465,13 +463,16 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       text("Ride Type : ",
-                          fontSize: 10.sp,
+                          fontSize: 15.sp,
                           fontFamily: fontMedium,
                           textColor: Colors.black),
-                      text(model.bookingType!,
-                          fontSize: 10.sp,
-                          fontFamily: fontMedium,
-                          textColor: Colors.black),
+                      Flexible(
+                        child: text(model.bookingType!,
+                            fontSize: 15.sp,
+                            fontFamily: fontMedium,
+                            textColor: Colors.black,
+                            isEnd: true),
+                      ),
                     ],
                   ),
                   boxHeight(10),
@@ -480,13 +481,16 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             text("Sharing Type : ",
-                                fontSize: 10.sp,
+                                fontSize: 15.sp,
                                 fontFamily: fontMedium,
                                 textColor: Colors.black),
-                            text(model.sharing_type!,
-                                fontSize: 10.sp,
-                                fontFamily: fontMedium,
-                                textColor: Colors.black),
+                            Flexible(
+                              child: text(model.sharing_type!,
+                                  fontSize: 15.sp,
+                                  fontFamily: fontMedium,
+                                  textColor: Colors.black,
+                                  isEnd: true),
+                            ),
                           ],
                         )
                       : SizedBox(),
@@ -496,12 +500,12 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       text("Booking On : ",
-                          fontSize: 10.sp,
+                          fontSize: 15.sp,
                           fontFamily: fontMedium,
                           textColor: Colors.black),
                       Expanded(
                           child: text(getDate(model.createdDate),
-                              fontSize: 10.sp,
+                              fontSize: 15.sp,
                               fontFamily: fontMedium,
                               textColor: Colors.black)),
                     ],
@@ -523,7 +527,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                           child: Center(
                               child: text("Cancel",
                                   fontFamily: fontMedium,
-                                  fontSize: 10.sp,
+                                  fontSize: 15.sp,
                                   isCentered: true,
                                   textColor: Colors.white)),
                         ),
@@ -545,7 +549,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                           child: Center(
                               child: text("View",
                                   fontFamily: fontMedium,
-                                  fontSize: 10.sp,
+                                  fontSize: 15.sp,
                                   isCentered: true,
                                   textColor: Colors.white)),
                         ),
@@ -559,17 +563,39 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         });
   }
 
+  GetLocation? _location;
+  String locationError = "";
+
+  /// Try again after GPS was off or the permission was refused.
+  retryLocation() async {
+    if (await Geolocator.checkPermission() ==
+        LocationPermission.deniedForever) {
+      await Geolocator.openAppSettings();
+      return;
+    }
+    getLocation();
+  }
+
   getLocation() {
+    _location?.dispose();
+    setState(() {
+      locationError = "";
+    });
     GetLocation location = new GetLocation(context, (result) {
       if (mounted) {
         setState(() {
-          address = result.first.streetAddress;
+          address = result.first.streetAddress ?? address;
           latitude = latitudeTemp;
           longitude = longitudeTemp;
         });
         // updateLocation();
       }
-    }, status: true);
+    }, status: true, onError: (message) {
+      setState(() {
+        locationError = message;
+      });
+    });
+    _location = location;
     location.getLoc();
   }
 
@@ -588,8 +614,6 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         };
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl + "update_lat_lang_driver"), data);
-        print(response);
-        print(response);
         bool status = true;
         String msg = response['message'];
 
@@ -615,8 +639,6 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         };
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl + "get_online_offline"), data);
-        print(response);
-        print(response);
         bool status = true;
         String msg = response['message'];
 
@@ -647,7 +669,30 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
     }
   }
 
-  updateStatus(String status1) async {
+  bool _statusUpdating = false;
+  changeStatus(int i) async {
+    if (_statusUpdating) return;
+    _statusUpdating = true;
+    final int previous = current;
+    setState(() {
+      current = i;
+    });
+    final bool done = await updateStatus(i == 0
+        ? "1"
+        : i == 2
+            ? "3"
+            : "2");
+    _statusUpdating = false;
+    if (!done) {
+      // The server still has the old status: show that one.
+      setState(() {
+        current = previous;
+      });
+    }
+  }
+
+  /// Returns true when the server saved the new status.
+  Future<bool> updateStatus(String status1) async {
     await App.init();
     isNetwork = await isNetworkAvailable();
     if (isNetwork) {
@@ -659,19 +704,15 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         };
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl + "update_driver_online"), data);
-        print(response);
-        print(response);
-        bool status = true;
-        String msg = response['message'];
-        //  setSnackbar(msg, context);
-        if (response['status']) {
-        } else {}
+        if (response['status'] == true) return true;
+        setSnackbar(response['message'].toString(), context);
       } on TimeoutException catch (_) {
         setSnackbar("Something Went Wrong", context);
       }
     } else {
       setSnackbar("No Internet Connection", context);
     }
+    return false;
   }
 
   bool acceptStatus = false;
@@ -686,17 +727,15 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
           "accept_reject": status1.toString(),
           "booking_id": bookingId,
         };
-        print("ACCEPT REJECT DRIVER ==== $data");
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl1 + "Payment/accept_reject_driver"), data);
-        print(response);
-        print(response);
         setState(() {
           acceptStatus = false;
         });
-        bool status = true;
-        String msg = response['message'];
-        setSnackbar(msg, context);
+        if (!mounted) return;
+        setSnackbar(response['message'].toString(), context);
+        // Nothing was saved: keep the request card so the driver can retry.
+        if (response['network_error'] == true) return;
         if (response['status']) {
           setState(() {
             model = null;
@@ -705,15 +744,24 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
             getCurrentInfo();
           }
         } else {
+          // Rejected, cancelled or taken by another driver.
           setState(() {
             model = null;
           });
+          getTodayInfo();
+          getBookInfo();
         }
       } on TimeoutException catch (_) {
         setSnackbar("Something Went Wrong", context);
+        setState(() {
+          acceptStatus = false;
+        });
       }
     } else {
       setSnackbar("No Internet Connection", context);
+      setState(() {
+        acceptStatus = false;
+      });
     }
   }
 
@@ -733,18 +781,18 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
       };
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl + "get_profile_driver"), params);
+      if (!mounted) return;
       setState(() {
         saveStatus = true;
       });
       if (response['status']) {
         var data = response["data"];
-        print(data);
-        name = data['user_name'];
-        mobile = data['phone'];
-        email = data['email'];
+        name = data['user_name'] ?? '';
+        mobile = data['phone'] ?? '';
+        email = data['email'] ?? '';
         gender1 = data['gender'] ?? '';
         homeAddress = data['home_address'].toString();
-        walletAccount = data['wallet_amount'];
+        walletAccount = data['wallet_amount']?.toString() ?? '';
         dob = data['dob'] ?? '';
         if (response['rating'] != null) {
           rating =
@@ -755,7 +803,6 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
             response['image_path'].toString() + data['user_image'].toString();
         drivingImage = response['image_path'].toString() +
             data['driving_licence_photo'].toString();
-        print(image);
         imagePath = response['image_path'].toString();
         panCard = imagePath + data['pan_card'].toString();
         adharCard = imagePath + data['aadhar_card'].toString();
@@ -771,7 +818,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         profileStatus = data['profile_status'].toString();
         isActive = data['is_active'].toString();
         reject = data['reject'].toString();
-        print("dta" + data['profile_status'].toString());
+        isVerified = data['is_verified']?.toString() ?? '0';
         refer = data['referral_code'] ?? '';
 
         // Admin ne driver ko deactivate kar diya ho to login page par bhejo
@@ -803,6 +850,9 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
           }
           return;
         }
+      } else if (response['network_error'] == true) {
+        // No answer from the server: do not log the driver out.
+        setSnackbar(response['message'], context);
       } else {
         setSnackbar(response['message'], context);
         App.localStorage.clear();
@@ -828,8 +878,8 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
       Common().toast("Press back again to exit");
       return Future.value(false);
     }
-    exit(1);
-    return Future.value();
+    SystemNavigator.pop();
+    return Future.value(false);
   }
 
   final colorizeColors = [
@@ -892,9 +942,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         _currentAddress =
             '${place.street}, ${place.subLocality}, ${place.locality}, ${place.postalCode}, ${place.country}';
       });
-    } catch (e) {
-      print(e);
-    }
+    } catch (e) {}
   }
 
   sendSosRequest() async {
@@ -937,7 +985,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
             message: "Refresh",
             iconData: Icons.refresh,
             onPressed: () async {
-              await getLocation();
+              getLocation();
               await getProfile();
               await getTodayInfo();
               await getSetting();
@@ -1039,6 +1087,8 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                         width: getWidth(60),
                         height: getWidth(60),
                         fit: BoxFit.fill,
+                        errorBuilder: (context, error, stackTrace) =>
+                            Icon(Icons.person, color: Colors.white, size: 40),
                         colorBlendMode: profileStatus == "0"
                             ? BlendMode.hardLight
                             : BlendMode.color,
@@ -1049,7 +1099,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                     : SizedBox()),
             /*Image.asset('assets/delivery_boy.png'),*/
             title: Text(
-              '$totalRide ' +
+              '${totalRide == "" ? "0" : totalRide} ' +
                   getTranslated(context, Strings.RIDES)!.toUpperCase(),
               style: TextStyle(
                 color: Colors.white,
@@ -1061,6 +1111,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                 color: Colors.white,
               ),
             ),
+            trailing: UnverifiedBadge(isVerified),
           ),
         ),
       ),
@@ -1078,9 +1129,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         },
       ),
       body: RefreshIndicator(
-        onRefresh: () {
-          return Future(() => null);
-        },
+        onRefresh: onRefresh,
         child: WillPopScope(
           onWillPop: onWill,
           child: SafeArea(
@@ -1132,12 +1181,15 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                                     fontSize: 15.sp,
                                                     fontFamily: fontMedium,
                                                     textColor: Colors.black),
-                                                text(
-                                                    model!.paymentMedia
-                                                        .toString(),
-                                                    fontSize: 15.sp,
-                                                    fontFamily: fontMedium,
-                                                    textColor: Colors.black),
+                                                Flexible(
+                                                  child: text(
+                                                      _orDash(
+                                                          model!.paymentMedia),
+                                                      fontSize: 15.sp,
+                                                      fontFamily: fontMedium,
+                                                      textColor: Colors.black,
+                                                      isEnd: true),
+                                                ),
                                               ],
                                             ),
                                       boxHeight(5),
@@ -1190,10 +1242,14 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                               fontSize: 15.sp,
                                               fontFamily: fontMedium,
                                               textColor: Colors.black),
-                                          text(model!.tripType.toString(),
-                                              fontSize: 15.sp,
-                                              fontFamily: fontMedium,
-                                              textColor: Colors.black),
+                                          Flexible(
+                                            child: text(
+                                                _orDash(model!.tripType),
+                                                fontSize: 15.sp,
+                                                fontFamily: fontMedium,
+                                                textColor: Colors.black,
+                                                isEnd: true),
+                                          ),
                                         ],
                                       ),
                                       boxHeight(5),
@@ -1205,10 +1261,14 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                               fontSize: 15.sp,
                                               fontFamily: fontMedium,
                                               textColor: Colors.black),
-                                          text(model!.vehicleModel.toString(),
-                                              fontSize: 15.sp,
-                                              fontFamily: fontMedium,
-                                              textColor: Colors.black),
+                                          Flexible(
+                                            child: text(
+                                                _orDash(model!.vehicleModel),
+                                                fontSize: 15.sp,
+                                                fontFamily: fontMedium,
+                                                textColor: Colors.black,
+                                                isEnd: true),
+                                          ),
                                         ],
                                       ),
                                       boxHeight(5),
@@ -1216,14 +1276,18 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                         mainAxisAlignment:
                                             MainAxisAlignment.spaceBetween,
                                         children: [
-                                          text("Gare Type : ",
+                                          text("Gear Type : ",
                                               fontSize: 15.sp,
                                               fontFamily: fontMedium,
                                               textColor: Colors.black),
-                                          text(model!.manualType.toString(),
-                                              fontSize: 15.sp,
-                                              fontFamily: fontMedium,
-                                              textColor: Colors.black),
+                                          Flexible(
+                                            child: text(
+                                                _orDash(model!.manualType),
+                                                fontSize: 15.sp,
+                                                fontFamily: fontMedium,
+                                                textColor: Colors.black,
+                                                isEnd: true),
+                                          ),
                                         ],
                                       ),
                                       boxHeight(5),
@@ -1235,17 +1299,20 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                               fontSize: 15.sp,
                                               fontFamily: fontMedium,
                                               textColor: Colors.black),
-                                          text(
-                                              "₹" +
-                                                  (double.tryParse(model!
-                                                                  .baseFare
-                                                                  ?.toString() ??
-                                                              '') ??
-                                                          0.0)
-                                                      .toStringAsFixed(2),
-                                              fontSize: 15.sp,
-                                              fontFamily: fontMedium,
-                                              textColor: Colors.black),
+                                          Flexible(
+                                            child: text(
+                                                "₹" +
+                                                    (double.tryParse(model!
+                                                                    .baseFare
+                                                                    ?.toString() ??
+                                                                '') ??
+                                                            0.0)
+                                                        .toStringAsFixed(2),
+                                                fontSize: 15.sp,
+                                                fontFamily: fontMedium,
+                                                textColor: Colors.black,
+                                                isEnd: true),
+                                          ),
                                         ],
                                       ),
                                       Row(
@@ -1256,13 +1323,16 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                               fontSize: 15.sp,
                                               fontFamily: fontMedium,
                                               textColor: Colors.black),
-                                          text(
-                                              "₹" +
-                                                  model!.perHourCharge
-                                                      .toString(),
-                                              fontSize: 15.sp,
-                                              fontFamily: fontMedium,
-                                              textColor: Colors.black),
+                                          Flexible(
+                                            child: text(
+                                                "₹" +
+                                                    _orDash(
+                                                        model!.perHourCharge),
+                                                fontSize: 15.sp,
+                                                fontFamily: fontMedium,
+                                                textColor: Colors.black,
+                                                isEnd: true),
+                                          ),
                                         ],
                                       ),
                                       Row(
@@ -1273,12 +1343,14 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                               fontSize: 15.sp,
                                               fontFamily: fontMedium,
                                               textColor: Colors.black),
-                                          text(
-                                              "₹" +
-                                                  model!.nightHours.toString(),
-                                              fontSize: 15.sp,
-                                              fontFamily: fontMedium,
-                                              textColor: Colors.black),
+                                          Flexible(
+                                            child: text(
+                                                _orDash(model!.nightHours),
+                                                fontSize: 15.sp,
+                                                fontFamily: fontMedium,
+                                                textColor: Colors.black,
+                                                isEnd: true),
+                                          ),
                                         ],
                                       ),
                                       boxHeight(5),
@@ -1290,17 +1362,20 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                               fontSize: 15.sp,
                                               fontFamily: fontMedium,
                                               textColor: Colors.black),
-                                          text(
-                                              "₹" +
-                                                  (double.tryParse(model!
-                                                                  .nightCharge
-                                                                  ?.toString() ??
-                                                              '') ??
-                                                          0.0)
-                                                      .toStringAsFixed(2),
-                                              fontSize: 15.sp,
-                                              fontFamily: fontMedium,
-                                              textColor: Colors.black),
+                                          Flexible(
+                                            child: text(
+                                                "₹" +
+                                                    (double.tryParse(model!
+                                                                    .nightCharge
+                                                                    ?.toString() ??
+                                                                '') ??
+                                                            0.0)
+                                                        .toStringAsFixed(2),
+                                                fontSize: 15.sp,
+                                                fontFamily: fontMedium,
+                                                textColor: Colors.black,
+                                                isEnd: true),
+                                          ),
                                         ],
                                       ),
                                       boxHeight(5),
@@ -1312,10 +1387,16 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                               fontSize: 15.sp,
                                               fontFamily: fontMedium,
                                               textColor: Colors.black),
-                                          text(model?.duration ?? "0hr",
-                                              fontSize: 15.sp,
-                                              fontFamily: fontMedium,
-                                              textColor: Colors.black),
+                                          Flexible(
+                                            child: text(
+                                                _hasRideValue(model?.duration)
+                                                    ? model!.duration.toString()
+                                                    : "0hr",
+                                                fontSize: 15.sp,
+                                                fontFamily: fontMedium,
+                                                textColor: Colors.black,
+                                                isEnd: true),
+                                          ),
                                         ],
                                       ),
                                       boxHeight(5),
@@ -1340,20 +1421,21 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                                               fontRegular,
                                                           textColor:
                                                               Colors.black),
-                                                      text(
-                                                          "₹" +
-                                                              (double.tryParse(model!
-                                                                              .baseFare
-                                                                              ?.toString() ??
-                                                                          '') ??
-                                                                      0.0)
-                                                                  .toStringAsFixed(
-                                                                      2),
-                                                          fontSize: 15.sp,
-                                                          fontFamily:
-                                                              fontRegular,
-                                                          textColor:
-                                                              Colors.black),
+                                                      Flexible(
+                                                        child: text(
+                                                            "₹" +
+                                                                (double.tryParse(model!.baseFare?.toString() ??
+                                                                            '') ??
+                                                                        0.0)
+                                                                    .toStringAsFixed(
+                                                                        2),
+                                                            fontSize: 15.sp,
+                                                            fontFamily:
+                                                                fontRegular,
+                                                            textColor:
+                                                                Colors.black,
+                                                            isEnd: true),
+                                                      ),
                                                     ],
                                                   )
                                                 : SizedBox(),
@@ -1383,17 +1465,21 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                                               fontRegular,
                                                           textColor:
                                                               Colors.black),
-                                                      text(
-                                                          "₹" +
-                                                              model!.ratePerKm
-                                                                  .toString()
-                                                                  .replaceAll(
-                                                                      ",", ""),
-                                                          fontSize: 10.sp,
-                                                          fontFamily:
-                                                              fontRegular,
-                                                          textColor:
-                                                              Colors.black),
+                                                      Flexible(
+                                                        child: text(
+                                                            "₹" +
+                                                                model!.ratePerKm
+                                                                    .toString()
+                                                                    .replaceAll(
+                                                                        ",",
+                                                                        ""),
+                                                            fontSize: 15.sp,
+                                                            fontFamily:
+                                                                fontRegular,
+                                                            textColor:
+                                                                Colors.black,
+                                                            isEnd: true),
+                                                      ),
                                                     ],
                                                   )
                                                 : SizedBox(),
@@ -1416,15 +1502,19 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                                               fontRegular,
                                                           textColor:
                                                               Colors.black),
-                                                      text(
-                                                          "₹" +
-                                                              model!.timeAmount
-                                                                  .toString(),
-                                                          fontSize: 15.sp,
-                                                          fontFamily:
-                                                              fontRegular,
-                                                          textColor:
-                                                              Colors.black),
+                                                      Flexible(
+                                                        child: text(
+                                                            "₹" +
+                                                                model!
+                                                                    .timeAmount
+                                                                    .toString(),
+                                                            fontSize: 15.sp,
+                                                            fontFamily:
+                                                                fontRegular,
+                                                            textColor:
+                                                                Colors.black,
+                                                            isEnd: true),
+                                                      ),
                                                     ],
                                                   )
                                                 : SizedBox(),
@@ -1444,15 +1534,18 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                                               fontMedium,
                                                           textColor:
                                                               Colors.black),
-                                                      text(
-                                                          "₹" +
-                                                              (model?.surgeAmount ??
-                                                                  ""),
-                                                          fontSize: 15.sp,
-                                                          fontFamily:
-                                                              fontMedium,
-                                                          textColor:
-                                                              Colors.black),
+                                                      Flexible(
+                                                        child: text(
+                                                            "₹" +
+                                                                (model?.surgeAmount ??
+                                                                    ""),
+                                                            fontSize: 15.sp,
+                                                            fontFamily:
+                                                                fontMedium,
+                                                            textColor:
+                                                                Colors.black,
+                                                            isEnd: true),
+                                                      ),
                                                     ],
                                                   )
                                                 : SizedBox(),
@@ -1472,20 +1565,21 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                                               fontMedium,
                                                           textColor:
                                                               Colors.black),
-                                                      text(
-                                                          "-₹" +
-                                                              (double.tryParse(model!
-                                                                              .promoDiscount
-                                                                              ?.toString() ??
-                                                                          '') ??
-                                                                      0.0)
-                                                                  .toStringAsFixed(
-                                                                      2),
-                                                          fontSize: 15.sp,
-                                                          fontFamily:
-                                                              fontMedium,
-                                                          textColor:
-                                                              Colors.black),
+                                                      Flexible(
+                                                        child: text(
+                                                            "-₹" +
+                                                                (double.tryParse(model!.promoDiscount?.toString() ??
+                                                                            '') ??
+                                                                        0.0)
+                                                                    .toStringAsFixed(
+                                                                        2),
+                                                            fontSize: 15.sp,
+                                                            fontFamily:
+                                                                fontMedium,
+                                                            textColor:
+                                                                Colors.black,
+                                                            isEnd: true),
+                                                      ),
                                                     ],
                                                   )
                                                 : SizedBox(),
@@ -1499,10 +1593,16 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                                                     fontSize: 15.sp,
                                                     fontFamily: fontMedium,
                                                     textColor: Colors.black),
-                                                text("₹" + "${model?.amount}",
-                                                    fontSize: 15.sp,
-                                                    fontFamily: fontMedium,
-                                                    textColor: Colors.black),
+                                                Flexible(
+                                                  child: text(
+                                                      "₹" +
+                                                          _orDash(
+                                                              model?.amount),
+                                                      fontSize: 15.sp,
+                                                      fontFamily: fontMedium,
+                                                      textColor: Colors.black,
+                                                      isEnd: true),
+                                                ),
                                               ],
                                             ),
                                             boxHeight(5),
@@ -1596,11 +1696,33 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                           : SizedBox(),
                     ],
                   )
-                : Center(child: CircularProgressIndicator()),
-          ),
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
+                : Center(
+                                    child: locationError == ""
+                                        ? CircularProgressIndicator()
+                                        : Padding(
+                                            padding: const EdgeInsets.all(24),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.location_off_rounded,
+                                                    size: 64, color: MyColorName.primaryLite),
+                                                SizedBox(height: 16),
+                                                Text(
+                                                  locationError,
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(fontSize: 16),
+                                                ),
+                                                SizedBox(height: 16),
+                                                UI.commonButton(
+                                                    title: "Retry", onPressed: retryLocation),
+                                              ],
+                                            ),
+                                          ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                      bottomNavigationBar: SafeArea(
         top: false,
         bottom: true,
         child: Container(
@@ -1631,16 +1753,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                             setSnackbar("Please Add Address First", context);
                             return;
                           }
-                          setState(() {
-                            current = i;
-                          });
-                          if (current == 0) {
-                            updateStatus("1");
-                          } else if (current == 2) {
-                            updateStatus("3");
-                          } else {
-                            updateStatus("2");
-                          }
+                          changeStatus(i);
                         },
                         child: Row(
                           children: [
@@ -1766,7 +1879,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                   margin: EdgeInsets.only(top: getHeight(5),bottom: getHeight(10)),
                   width: getWidth(350),
                   child: text("Note-You need to add minimum \u{20B9}${minimumBal} to get booking request.",
-                      fontSize: 10.sp,
+                      fontSize: 15.sp,
                       fontFamily: fontMedium,
                       isCentered: true,
 
@@ -1782,11 +1895,8 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
   }
 
   getDifference() {
-    String date = bookModel!.pickupDate.toString();
-    DateTime temp = DateTime.parse(date.replaceAll(" ", ""));
-    print(temp);
-    print(date);
-    if (temp.day == DateTime.now().day) {
+    DateTime? temp = DateTime.tryParse(bookModel!.pickupDate.toString().trim());
+    if (temp != null && DateUtils.isSameDay(temp, DateTime.now())) {
       String time = bookModel!.pickupTime.toString().split(" ")[0];
       int i = 0;
       if (bookModel!.pickupTime.toString().split(" ").length > 1 &&
@@ -1794,25 +1904,23 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
               "pm") {
         i = 12;
       }
-      print(time);
-      if (time != "") {
+      if (time.contains(":")) {
+        // 12 AM is hour 0 and 12 PM is hour 12.
+        int hour = int.tryParse(time.split(":")[0]) ?? 0;
+        if (hour == 12 && bookModel!.pickupTime.toString().contains(" ")) {
+          hour = 0;
+        }
         DateTime temp = DateTime(
             DateTime.now().year,
             DateTime.now().month,
             DateTime.now().day,
-            int.parse(time.split(":")[0]) + i,
-            int.parse(time.split(":")[1]));
-        print("check" + temp.difference(DateTime.now()).inHours.toString());
-        print(temp);
-        print(DateTime.now());
-        print(temp.difference(DateTime.now()).inHours);
-        print(1 > temp.difference(DateTime.now()).inHours);
+            hour + i,
+            int.tryParse(time.split(":")[1]) ?? 0);
         return 1 > temp.difference(DateTime.now()).inHours;
       } else {
         return true;
       }
     } else {
-      print(false);
       return false;
     }
   }
@@ -1822,24 +1930,20 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
     try {
       var request = http.Request(
         'POST',
-        Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/Sos/getEmergency_numbers'),
+        Uri.parse('${serverRoot}api/Sos/getEmergency_numbers'),
       );
 
       http.StreamedResponse response = await request.send();
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print(responseBody);
 
         Map<String, dynamic> jsonData = json.decode(responseBody);
         return SosModel.fromJson(jsonData);
       } else {
-        print(response.reasonPhrase);
         return null;
       }
     } catch (e) {
-      print('Error: $e');
       return null;
     }
   }
@@ -1853,9 +1957,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
 
     if (await canLaunchUrl(launchUri)) {
       await launchUrl(launchUri);
-    } else {
-      print('Could not launch $phoneNumber');
-    }
+    } else {}
   }
 
 // Method to show emergency dialog
@@ -1875,6 +1977,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
     SosModel? sosModel = await fetchEmergencyNumbers();
 
     // Close loading dialog
+    if (!mounted) return;
     Navigator.pop(context);
 
     // Show emergency numbers dialog
@@ -1896,7 +1999,8 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                   colors: [Colors.red.shade50, Colors.white],
                 ),
               ),
-              child: Column(
+              child: SingleChildScrollView(
+                  child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Header
@@ -1908,12 +2012,14 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                         size: 30,
                       ),
                       SizedBox(width: 10),
-                      Text(
-                        'Emergency Numbers',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.red.shade900,
+                      Expanded(
+                        child: Text(
+                          'Emergency Numbers',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.red.shade900,
+                          ),
                         ),
                       ),
                     ],
@@ -1991,7 +2097,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
                   //   ),
                   // ),
                 ],
-              ),
+              )),
             ),
           );
         },
@@ -2024,6 +2130,9 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
     final text = value.toString().trim();
     return text.isNotEmpty && text.toLowerCase() != 'null';
   }
+
+  String _orDash(dynamic value) =>
+      _hasRideValue(value) ? value.toString() : '--';
 
   String _rideAreaText(dynamic area, dynamic address) {
     if (_hasRideValue(area)) {
