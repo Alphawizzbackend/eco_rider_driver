@@ -65,13 +65,25 @@ class MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
   LatLng? SOURCE_LOCATION;
   LatLng? DEST_LOCATION;
 
+  GetLocation? _location;
+
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  @override
+  void dispose() {
+    _location?.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
 
     if (widget.live) {
       getLocation();
-      print("yehuyi");
     } else {
       setSourceAndDestinationIcons();
     }
@@ -83,21 +95,34 @@ class MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
     }*/
   }
 
+  /// Route lookup; without a route (offline, no result) the map still works.
+  Future<List<PointLatLng>> _routePoints(PolylineRequest request) async {
+    try {
+      PolylineResult result =
+          await polylinePoints.getRouteBetweenCoordinates(request: request);
+      return result.points;
+    } catch (_) {
+      return [];
+    }
+  }
+
   getLocation() async {
     GetLocation location = new GetLocation(context, (result) {
       if (mounted) {
         setState(() {
-          driveLng = latitudeTemp;
+          driveLat = latitudeTemp;
           driveLng = longitudeTemp;
         });
         //    updateLocation();
       }
       updatePinOnMap();
     });
+    _location = location;
     location.getLoc();
     driveLat = latitude;
     driveLng = longitude;
     SOURCE_LOCATION = widget.SOURCE_LOCATION;
+    DEST_LOCATION = widget.DEST_LOCATION;
     if (widget.live) {
       lates.add(LatLng(driveLat, driveLng));
       lates.add(LatLng(SOURCE_LOCATION!.latitude, SOURCE_LOCATION!.longitude));
@@ -108,8 +133,8 @@ class MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
         //     PointLatLng(SOURCE_LOCATION!.latitude, SOURCE_LOCATION!.longitude),
         //     travelMode: TravelMode.driving,
         //     optimizeWaypoints: true);
-        PolylineResult result = await polylinePoints.getRouteBetweenCoordinates(
-          request: PolylineRequest(
+        final List<PointLatLng> points = await _routePoints(
+          PolylineRequest(
             origin: PointLatLng(driveLat, driveLng),
             destination: PointLatLng(
                 SOURCE_LOCATION!.latitude, SOURCE_LOCATION!.longitude),
@@ -124,18 +149,13 @@ class MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
         destinationIcon = await BitmapDescriptor.fromAssetImage(
             ImageConfiguration(devicePixelRatio: 2.5),
             'assets/destination_map_marker.png');
-        print("${result.points} >>>>>>>>>>>>>>>>..");
-        print("$SOURCE_LOCATION >>>>>>>>>>>>>>>>..");
-        print("$DEST_LOCATION >>>>>>>>>>>>>>>>..");
         //polylineCoordinates.clear();
-        if (result.points.isNotEmpty) {
+        if (points.isNotEmpty) {
           // loop through all PointLatLng points and convert them
           // to a list of LatLng, required by the Polyline
-          result.points.forEach((PointLatLng point) {
+          points.forEach((PointLatLng point) {
             polylineCoordinates.add(LatLng(point.latitude, point.longitude));
           });
-        } else {
-          print("Failed");
         }
         if (mounted)
           setState(() {
@@ -204,6 +224,8 @@ class MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
   BitmapDescriptor? driverIcon;
   double driveLat = 0, driveLng = 0;
   void updatePinOnMap() async {
+    // No GPS position yet.
+    if (driveLat == 0 && driveLng == 0) return;
     // create a new CameraPosition instance
     // every time the location changes, so the camera
     // follows the pin as it moves with an animation
@@ -241,7 +263,7 @@ class MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
         _markers.add(Marker(
             markerId: MarkerId('drivePin'),
             position: pinPosition, // updated position
-            icon: driverIcon!));
+            icon: driverIcon ?? BitmapDescriptor.defaultMarker));
       });
   }
 
@@ -297,7 +319,7 @@ class MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
   void setMapPins() {
     setState(() {
       // source pin
-      if (sourceIcon != null)
+      if (sourceIcon != null && SOURCE_LOCATION != null)
         _markers.add(Marker(
             markerId: MarkerId('sourcePin'),
             position: SOURCE_LOCATION!,
@@ -317,7 +339,7 @@ class MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
             icon: driverIcon!));
       }*/
       // destination pin
-      if (destinationIcon != null)
+      if (destinationIcon != null && DEST_LOCATION != null)
         _markers.add(Marker(
             markerId: MarkerId('destPin'),
             position: DEST_LOCATION!,
@@ -381,25 +403,14 @@ class MapPageState extends State<MapPage> with AutomaticKeepAliveClientMixin {
     );
 
     // Call the new method signature
-    PolylineResult result = await polylinePoints.getRouteBetweenCoordinates(
-      request: request,
-      // googleApiKey: googleAPIKey,
-    );
-
-    print("${result.points} >>>>>>>>>>>>>>>>..");
-    print("$SOURCE_LOCATION >>>>>>>>>>>>>>>>..");
-    print("$DEST_LOCATION >>>>>>>>>>>>>>>>..");
+    final List<PointLatLng> points = await _routePoints(request);
 
     // Clear old coordinates (optional)
     polylineCoordinates.clear();
 
     // Convert result points to LatLng
-    if (result.points.isNotEmpty) {
-      for (PointLatLng point in result.points) {
-        polylineCoordinates.add(LatLng(point.latitude, point.longitude));
-      }
-    } else {
-      print("Failed: ${result.errorMessage}");
+    for (PointLatLng point in points) {
+      polylineCoordinates.add(LatLng(point.latitude, point.longitude));
     }
 
     // Update the map with the new polyline

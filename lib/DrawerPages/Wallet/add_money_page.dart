@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,13 +25,6 @@ class _AddMoneyPageState extends State<AddMoneyPage> {
   double _walletBalance = 0;
   List<Map<String, dynamic>> _historyList = [];
   Razorpay? _razorpay;
-
-  static const _chars =
-      'AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz1234567890';
-  final Random _rnd = Random();
-
-  String _getRandomString(int length) => String.fromCharCodes(Iterable.generate(
-      length, (_) => _chars.codeUnitAt(_rnd.nextInt(_chars.length))));
 
   @override
   void initState() {
@@ -62,7 +54,7 @@ class _AddMoneyPageState extends State<AddMoneyPage> {
       final response = await http
           .get(
             Uri.parse(
-                'https://developmentalphawizz.com/eco_rider/api/driver/WalletV2/history?driver_id=$curUserId'),
+                '${serverRoot}api/driver/WalletV2/history?driver_id=$curUserId'),
           )
           .timeout(const Duration(seconds: 30));
 
@@ -113,7 +105,19 @@ class _AddMoneyPageState extends State<AddMoneyPage> {
     setState(() => _historyLoading = false);
   }
 
+  /// The order that the server created for the running payment.
+  Map<String, dynamic> _order = {};
+
+  /// A finished payment that the server has not confirmed yet.
+  PaymentSuccessResponse? _unconfirmed;
+
   Future<void> _createRazorpayOrder() async {
+    if (_unconfirmed != null) {
+      // Already paid: only the confirmation is repeated, not the payment.
+      setState(() => _loading = true);
+      _handlePaymentSuccess(_unconfirmed!);
+      return;
+    }
     final amountText = _amountController.text.trim();
     if (amountText.isEmpty) {
       _showSnack("Please enter an amount");
@@ -128,31 +132,18 @@ class _AddMoneyPageState extends State<AddMoneyPage> {
     setState(() => _loading = true);
 
     try {
-      final String basicAuth =
-          'Basic ' + base64Encode(utf8.encode('$razorPayKey:$razorPaySecret'));
-      final int amountInPaise = (amount * 100).toInt();
-
-      final res = await http
-          .post(
-            Uri.parse('https://api.razorpay.com/v1/orders'),
-            headers: {
-              'authorization': basicAuth,
-              'content-type': 'application/json',
-            },
-            body: jsonEncode({
-              "amount": amountInPaise.toString(),
-              "currency": "INR",
-              "receipt": "receipt_${_getRandomString(5)}",
-            }),
-          )
-          .timeout(const Duration(seconds: 30));
-
-      if (res.statusCode == 200) {
-        final orderData = jsonDecode(res.body);
-        _openCheckout(amountInPaise.toString(), orderData['id'] ?? '');
+      final res = await http.post(
+        Uri.parse('${serverRoot}api/driver/WalletV2/create_order'),
+        body: {'driver_id': curUserId ?? '', 'amount': amountText},
+      ).timeout(const Duration(seconds: 30));
+      final reply = jsonDecode(res.body);
+      if (reply['status'] == true) {
+        _order = Map<String, dynamic>.from(reply['data']);
+        _openCheckout();
       } else {
         setState(() => _loading = false);
-        _showSnack("Failed to create payment order. Please try again.");
+        _showSnack(reply['message'] ??
+            "Failed to create payment order. Please try again.");
       }
     } on TimeoutException {
       setState(() => _loading = false);
@@ -163,12 +154,12 @@ class _AddMoneyPageState extends State<AddMoneyPage> {
     }
   }
 
-  void _openCheckout(String amountInPaise, String orderId) {
+  void _openCheckout() {
     final options = {
-      'key': razorPayKey,
-      'amount': amountInPaise,
+      'key': _order['key_id'],
+      'amount': _order['amount_paise'],
       'name': 'EcoRider Driver',
-      'order_id': orderId,
+      'order_id': _order['order_id'],
       'description': 'Add Money to Wallet',
       'external': {
         'wallets': ['paytm'],
@@ -190,8 +181,10 @@ class _AddMoneyPageState extends State<AddMoneyPage> {
   }
 
   void _handlePaymentSuccess(PaymentSuccessResponse response) {
+    _unconfirmed = response;
     _capturePayment(
       paymentId: response.paymentId ?? '',
+      signature: response.signature ?? '',
       paymentStatus: 'success',
       errorMessage: '',
       errorCode: '',
@@ -214,30 +207,26 @@ class _AddMoneyPageState extends State<AddMoneyPage> {
 
   Future<void> _capturePayment({
     required String paymentId,
+    String signature = '',
     required String paymentStatus,
     required String errorMessage,
     required String errorCode,
   }) async {
-    final String amountStr = _amountController.text.contains('.')
-        ? _amountController.text.split('.')[0]
-        : _amountController.text;
-
     try {
       final request = http.MultipartRequest(
         'POST',
-        Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/driver/WalletV2/capture_payment'),
+        Uri.parse('${serverRoot}api/driver/WalletV2/capture_payment'),
       );
       request.fields.addAll({
         'driver_id': curUserId ?? '',
-        'amount': amountStr,
+        'amount': '${(_order['amount_paise'] ?? 0) / 100}',
+        'order_id': '${_order['order_id'] ?? ''}',
+        'signature': signature,
         'payment_status': paymentStatus,
         'payment_id': paymentId,
         'error_message': errorMessage,
         'error_code': errorCode,
       });
-      print('adddmoney:_____${request.fields}______');
-
       final streamedResponse =
           await request.send().timeout(const Duration(seconds: 30));
       final responseBody = await streamedResponse.stream.bytesToString();
@@ -247,27 +236,32 @@ class _AddMoneyPageState extends State<AddMoneyPage> {
       if (streamedResponse.statusCode == 200) {
         final decoded = jsonDecode(responseBody);
         if (paymentStatus == 'success') {
+          if (decoded['error_code'] != 'PAYMENT_PENDING') _unconfirmed = null;
           _showSnack(decoded['message'] ?? 'Amount added successfully!');
-          _amountController.clear();
+          if (decoded['status'] == true) _amountController.clear();
           _fetchHistory();
         }
-      } else {
-        if (paymentStatus == 'success') {
-          _showSnack(
-              "Payment done but failed to update wallet. Contact support.");
-          _fetchHistory();
-        }
+      } else if (paymentStatus == 'success') {
+        _showNotConfirmed();
       }
     } on TimeoutException {
       setState(() => _loading = false);
       if (paymentStatus == 'success') {
-        _showSnack("Payment done. Please refresh to see updated balance.");
-        _fetchHistory();
+        _showNotConfirmed();
       }
     } catch (e) {
       setState(() => _loading = false);
       debugPrint('Error capturing payment: $e');
+      if (paymentStatus == 'success') {
+        _showNotConfirmed();
+      }
     }
+  }
+
+  void _showNotConfirmed() {
+    _showSnack("Your payment is not confirmed yet. Please tap the button "
+        "again. You will not be charged twice.");
+    _fetchHistory();
   }
 
   void _showSnack(String msg) {

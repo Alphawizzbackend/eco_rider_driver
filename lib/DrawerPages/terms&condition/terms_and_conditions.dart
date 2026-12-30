@@ -1,11 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:pristine_andaman_driver/Theme/style.dart';
 import 'package:html/parser.dart';
 
 import '../../utils/ApiBaseHelper.dart';
-import '../../utils/Session.dart';
 import '../../utils/colors.dart';
 import '../../utils/constant.dart';
 import '../../utils/new_utils/ui.dart';
@@ -18,6 +15,11 @@ class TermsAndConditions extends StatefulWidget {
 }
 
 class _TermsAndConditionsState extends State<TermsAndConditions> {
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   @override
   void initState() {
     // TODO: implement initState
@@ -51,7 +53,7 @@ class _TermsAndConditionsState extends State<TermsAndConditions> {
           child: status
               ? Center(child: CircularProgressIndicator())
               : Column(
-                  children: [Text(data.body.text)],
+                  children: [Text(data?.body?.text ?? "Content not available")],
                 ),
         ),
       ),
@@ -69,16 +71,18 @@ class _TermsAndConditionsState extends State<TermsAndConditions> {
       Map response = await apiBase.getAPICall(
         Uri.parse(baseUrl1 + "payment/page/driver-terms-nd-conditions"),
       );
-      status = false;
-      setState(() {});
-      if (response['status']) {
-        data = parse(response["data"]['value']);
-        print(data);
+      if (response['status'] == true) {
+        final value = response["data"]?['value']?.toString() ?? '';
+        if (value.isNotEmpty && value != '0') data = parse(value);
       } else {
-        UI.setSnackBar(response['message'], context);
+        UI.setSnackBar(
+            (response['message'] ?? "Something Went Wrong").toString(),
+            context);
       }
-    } on TimeoutException catch (_) {
-      UI.setSnackBar(getTranslated(context, "WRONG")!, context);
+    } catch (_) {
+      UI.setSnackBar("Something Went Wrong", context);
     }
+    status = false;
+    setState(() {});
   }
 }

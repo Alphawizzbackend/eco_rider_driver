@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -33,7 +32,7 @@ class _WalletPageState extends State<WalletPage>
   int _walletAction = 0;
   double totalBal = 0;
   double minimumBal = 0;
-  bool saveStatus = true;
+  bool saveStatus = false;
   bool loading = false;
   bool withdrawLoading = false;
   bool historyLoading = false;
@@ -41,12 +40,10 @@ class _WalletPageState extends State<WalletPage>
   List<Map<String, dynamic>> historyList = [];
   List<WithdrawModel> withdrawList = [];
 
-  static const _chars =
-      'AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz1234567890';
-  final Random _rnd = Random();
-
-  String _getRandomString(int length) => String.fromCharCodes(Iterable.generate(
-      length, (_) => _chars.codeUnitAt(_rnd.nextInt(_chars.length))));
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
 
   @override
   void initState() {
@@ -56,10 +53,13 @@ class _WalletPageState extends State<WalletPage>
     _bankNameController.text = bankName;
     _accountNumberController.text = accountNumber;
     _bankCodeController.text = code;
-    getSetting();
-    getWallet();
-    getWithdraw();
+    _loadAll();
+  }
+
+  Future<void> _loadAll() async {
     fetchHistory();
+    await Future.wait([getSetting(), getWallet(), getWithdraw()]);
+    setState(() => saveStatus = true);
   }
 
   @override
@@ -83,66 +83,58 @@ class _WalletPageState extends State<WalletPage>
 
   Future<void> getSetting() async {
     try {
-      setState(() => saveStatus = false);
       Map params = {"user_id": curUserId.toString()};
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "Authentication/minimum_balance"), params);
-      setState(() => saveStatus = true);
       if (response['status']) {
         var data = response["data"][0];
-        minimumBal = double.parse(data['wallet_amount'].toString());
+        minimumBal =
+            double.tryParse(data['wallet_amount']?.toString() ?? '') ?? 0;
       } else {
         setSnackbar(response['message'], context);
       }
     } on TimeoutException catch (_) {
       setSnackbar("Something Went Wrong", context);
-      setState(() => saveStatus = true);
     }
   }
 
   Future<void> getWallet() async {
     try {
-      setState(() => saveStatus = false);
-      Map params = {"user_id": curUserId.toString()};
-      Map response = await apiBase.postAPICall(
-          Uri.parse(baseUrl1 + "Authentication/get_wallet"), params);
-      setState(() => saveStatus = true);
-      if (response['status']) {
-        totalBal = double.parse(response['wallet'].toString());
-        setState(() {});
+      // The stored balance, also for a driver without transactions.
+      Map response = await apiBase.getAPICall(
+          Uri.parse(baseUrl1 + "WalletV2/balance?driver_id=$curUserId"));
+      if (response['status'] == true) {
+        setState(() {
+          totalBal =
+              double.tryParse(response['data']['balance'].toString()) ?? 0;
+        });
       } else {
         setSnackbar(response['message'], context);
       }
     } on TimeoutException catch (_) {
       setSnackbar("Something Went Wrong", context);
-      setState(() => saveStatus = true);
     }
   }
 
   Future<void> getWithdraw() async {
     try {
-      setState(() => saveStatus = false);
       Map params = {"driver_id": curUserId.toString()};
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "Authentication/get_widrwwal"), params);
-      setState(() {
-        saveStatus = true;
-        withdrawList.clear();
-      });
       if (response['status']) {
         var data = response["data"];
-        for (var v in data) {
-          withdrawList.add(WithdrawModel(
-              v['id'], v['amount'], v['status'], v['added_date']));
-        }
-        totalBal = double.parse(response['wallet'].toString());
-        setState(() {});
-      } else {
+        setState(() {
+          withdrawList = [
+            for (var v in data)
+              WithdrawModel(v['id'].toString(), v['amount'].toString(),
+                  v['status'].toString(), v['added_date'].toString())
+          ];
+        });
+      } else if (response['network_error'] == true) {
         setSnackbar(response['message'], context);
       }
     } on TimeoutException catch (_) {
       setSnackbar("Something Went Wrong", context);
-      setState(() => saveStatus = true);
     }
   }
 
@@ -153,7 +145,7 @@ class _WalletPageState extends State<WalletPage>
       final response = await http
           .get(
             Uri.parse(
-                'https://developmentalphawizz.com/eco_rider/api/driver/WalletV2/history?driver_id=$curUserId'),
+                '${serverRoot}api/driver/WalletV2/history?driver_id=$curUserId'),
           )
           .timeout(const Duration(seconds: 30));
 
@@ -170,26 +162,8 @@ class _WalletPageState extends State<WalletPage>
             if (dataList is List) {
               final list = List<Map<String, dynamic>>.from(
                   dataList.map((e) => Map<String, dynamic>.from(e)));
-              String? latestDate;
-              double? latestBalance;
-              for (final item in list) {
-                final bal = item['balance'];
-                if (bal == null) continue;
-                final parsed = double.tryParse(bal.toString());
-                if (parsed == null) continue;
-                final dateStr =
-                    (item['txn_date'] ?? item['date_modified'])?.toString();
-                if (dateStr == null) continue;
-                if (latestDate == null || dateStr.compareTo(latestDate) > 0) {
-                  latestDate = dateStr;
-                  latestBalance = parsed;
-                }
-              }
               setState(() {
                 historyList = list;
-                if (latestBalance != null) {
-                  totalBal = latestBalance!;
-                }
               });
             }
           }
@@ -197,9 +171,7 @@ class _WalletPageState extends State<WalletPage>
       }
     } on TimeoutException {
       _showSnack("Request timed out. Please try again.");
-    } catch (e) {
-      debugPrint('Error fetching wallet history: $e');
-    }
+    } catch (e) {}
     setState(() => historyLoading = false);
   }
 
@@ -208,13 +180,15 @@ class _WalletPageState extends State<WalletPage>
   }
 
   Future<void> submitWithdraw() async {
+    if (withdrawLoading) return;
+    FocusScope.of(context).unfocus();
     if (_bankNameController.text.trim().isEmpty) {
       _showSnack("Please Enter Bank Name");
       return;
     }
     if (_accountNumberController.text.trim().isEmpty ||
-        _accountNumberController.text.trim().length < 10) {
-      _showSnack("Please Enter Account Number");
+        _accountNumberController.text.trim().length < 9) {
+      _showSnack("Please Enter Valid Account Number");
       return;
     }
     if (_withdrawAmountController.text.trim().isEmpty) {
@@ -231,8 +205,9 @@ class _WalletPageState extends State<WalletPage>
 
     final double maxWithdraw = totalBal - minimumBal;
     if (withdrawAmount > maxWithdraw) {
-      _showSnack(
-          "You can withdraw only \u{20B9}${maxWithdraw.toStringAsFixed(0)}");
+      _showSnack(maxWithdraw <= 0
+          ? "You have no balance available to withdraw"
+          : "You can withdraw only \u{20B9}${maxWithdraw.floor()}");
       return;
     }
 
@@ -251,6 +226,7 @@ class _WalletPageState extends State<WalletPage>
         _refreshAll();
       } else {
         _showSnack(response['message'] ?? 'Withdrawal failed');
+        _refreshAll();
       }
     } on TimeoutException catch (_) {
       setState(() => withdrawLoading = false);
@@ -258,7 +234,20 @@ class _WalletPageState extends State<WalletPage>
     }
   }
 
+  /// The order that the server created for the running payment.
+  Map<String, dynamic> _order = {};
+
+  /// A finished payment that the server has not confirmed yet.
+  PaymentSuccessResponse? _unconfirmed;
+
   Future<void> _createRazorpayOrder() async {
+    if (loading) return;
+    if (_unconfirmed != null) {
+      // Already paid: only the confirmation is repeated, not the payment.
+      setState(() => loading = true);
+      _handlePaymentSuccess(_unconfirmed!);
+      return;
+    }
     final amountText = _amountController.text.trim();
     if (amountText.isEmpty) {
       _showSnack("Please enter an amount");
@@ -273,31 +262,18 @@ class _WalletPageState extends State<WalletPage>
     setState(() => loading = true);
 
     try {
-      final String basicAuth =
-          'Basic ' + base64Encode(utf8.encode('$razorPayKey:$razorPaySecret'));
-      final int amountInPaise = (amount * 100).toInt();
-
-      final res = await http
-          .post(
-            Uri.parse('https://api.razorpay.com/v1/orders'),
-            headers: {
-              'authorization': basicAuth,
-              'content-type': 'application/json',
-            },
-            body: jsonEncode({
-              "amount": amountInPaise.toString(),
-              "currency": "INR",
-              "receipt": "receipt_${_getRandomString(5)}",
-            }),
-          )
-          .timeout(const Duration(seconds: 30));
-
-      if (res.statusCode == 200) {
-        final orderData = jsonDecode(res.body);
-        _openCheckout(amountInPaise.toString(), orderData['id'] ?? '');
+      final res = await http.post(
+        Uri.parse('${serverRoot}api/driver/WalletV2/create_order'),
+        body: {'driver_id': curUserId ?? '', 'amount': amountText},
+      ).timeout(const Duration(seconds: 30));
+      final reply = jsonDecode(res.body);
+      if (reply['status'] == true) {
+        _order = Map<String, dynamic>.from(reply['data']);
+        _openCheckout();
       } else {
         setState(() => loading = false);
-        _showSnack("Failed to create payment order. Please try again.");
+        _showSnack(reply['message'] ??
+            "Failed to create payment order. Please try again.");
       }
     } on TimeoutException {
       setState(() => loading = false);
@@ -308,12 +284,12 @@ class _WalletPageState extends State<WalletPage>
     }
   }
 
-  void _openCheckout(String amountInPaise, String orderId) {
+  void _openCheckout() {
     final options = {
-      'key': razorPayKey,
-      'amount': amountInPaise,
+      'key': _order['key_id'],
+      'amount': _order['amount_paise'],
       'name': 'EcoRider Driver',
-      'order_id': orderId,
+      'order_id': _order['order_id'],
       'description': 'Add Money to Wallet',
       'external': {
         'wallets': ['paytm'],
@@ -330,13 +306,15 @@ class _WalletPageState extends State<WalletPage>
       _razorpay!.open(options);
     } catch (e) {
       setState(() => loading = false);
-      debugPrint('Razorpay open error: $e');
+      _showSnack("Something went wrong. Please try again.");
     }
   }
 
   void _handlePaymentSuccess(PaymentSuccessResponse response) {
+    _unconfirmed = response;
     _capturePayment(
       paymentId: response.paymentId ?? '',
+      signature: response.signature ?? '',
       paymentStatus: 'success',
       errorMessage: '',
       errorCode: '',
@@ -359,23 +337,21 @@ class _WalletPageState extends State<WalletPage>
 
   Future<void> _capturePayment({
     required String paymentId,
+    String signature = '',
     required String paymentStatus,
     required String errorMessage,
     required String errorCode,
   }) async {
-    final String amountStr = _amountController.text.contains('.')
-        ? _amountController.text.split('.')[0]
-        : _amountController.text;
-
     try {
       final request = http.MultipartRequest(
         'POST',
-        Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/driver/WalletV2/capture_payment'),
+        Uri.parse('${serverRoot}api/driver/WalletV2/capture_payment'),
       );
       request.fields.addAll({
         'driver_id': curUserId ?? '',
-        'amount': amountStr,
+        'amount': '${(_order['amount_paise'] ?? 0) / 100}',
+        'order_id': '${_order['order_id'] ?? ''}',
+        'signature': signature,
         'payment_status': paymentStatus,
         'payment_id': paymentId,
         'error_message': errorMessage,
@@ -391,27 +367,31 @@ class _WalletPageState extends State<WalletPage>
       if (streamedResponse.statusCode == 200) {
         final decoded = jsonDecode(responseBody);
         if (paymentStatus == 'success') {
+          if (decoded['error_code'] != 'PAYMENT_PENDING') _unconfirmed = null;
           _showSnack(decoded['message'] ?? 'Amount added successfully!');
-          _amountController.clear();
+          if (decoded['status'] == true) _amountController.clear();
           _refreshAll();
         }
-      } else {
-        if (paymentStatus == 'success') {
-          _showSnack(
-              "Payment done but failed to update wallet. Contact support.");
-          _refreshAll();
-        }
+      } else if (paymentStatus == 'success') {
+        _showNotConfirmed();
       }
     } on TimeoutException {
       setState(() => loading = false);
       if (paymentStatus == 'success') {
-        _showSnack("Payment done. Please refresh to see updated balance.");
-        _refreshAll();
+        _showNotConfirmed();
       }
     } catch (e) {
       setState(() => loading = false);
-      debugPrint('Error capturing payment: $e');
+      if (paymentStatus == 'success') {
+        _showNotConfirmed();
+      }
     }
+  }
+
+  void _showNotConfirmed() {
+    _showSnack("Your payment is not confirmed yet. Please tap the button "
+        "again. You will not be charged twice.");
+    _refreshAll();
   }
 
   void _showSnack(String msg) {
@@ -450,14 +430,20 @@ class _WalletPageState extends State<WalletPage>
 
   bool _isCredit(Map<String, dynamic> item) {
     final crDr = (item['cr_dr'] ?? '').toString().toLowerCase().trim();
-    if (crDr == 'cr' || crDr == 'credit') return true;
+    if (crDr == '+1' || crDr == 'cr' || crDr == 'credit') return true;
     if (crDr == '-1' || crDr == 'dr' || crDr == 'debit') return false;
     final sign = (item['sign'] ?? '').toString().trim();
     if (sign == '+') return true;
     if (sign == '-') return false;
     final mode = (item['payment_mode'] ?? '').toString().toLowerCase();
     if (mode == 'razorpay') return true;
-    return false;
+    // Older rows have no direction, only a note.
+    final note = (item['Note'] ?? '').toString().toLowerCase();
+    return note.contains('bonus') ||
+        note.contains('disapproved') ||
+        note.contains('complete ride') ||
+        note.contains('extra amount') ||
+        note.contains('credited');
   }
 
   Widget _buildBalanceCard(ThemeData theme) {
@@ -802,7 +788,7 @@ class _WalletPageState extends State<WalletPage>
           ),
           const SizedBox(height: 6),
           Text(
-            "Available to withdraw: \u{20B9}${maxWithdraw.toStringAsFixed(0)}",
+            "Available to withdraw: \u{20B9}${maxWithdraw.floor()}",
             style: theme.textTheme.bodySmall!.copyWith(
               color: Colors.grey.shade600,
               fontSize: 12,
@@ -991,7 +977,7 @@ class _WalletPageState extends State<WalletPage>
   }
 
   Widget _buildTransactionsTab(ThemeData theme) {
-    if (historyLoading) {
+    if (historyLoading && historyList.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
     if (historyList.isEmpty) {
@@ -1034,7 +1020,8 @@ class _WalletPageState extends State<WalletPage>
             credit: credit,
             title: title,
             dateText: dateVal != null ? _formatDate(dateVal) : null,
-            amountText: '${credit ? '+' : '-'}\u{20B9}$amountDisplay',
+            amountText:
+                '${credit ? '+' : '-'}\u{20B9}${amountDisplay.replaceFirst('-', '')}',
             icon: credit
                 ? Icons.arrow_downward_rounded
                 : Icons.arrow_upward_rounded,

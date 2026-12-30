@@ -88,7 +88,7 @@ class _StartGarageScreenState extends State<StartGarageScreen> {
         var request = http.MultipartRequest(
           'POST',
           Uri.parse(
-              "https://developmentalphawizz.com/eco_rider/api/payment/update_booking_status_images"),
+              "${serverRoot}api/driver/Payment/update_booking_status_images"),
         );
         Map<String, String> headers = {
           "token": App.localStorage.getString("token").toString(),

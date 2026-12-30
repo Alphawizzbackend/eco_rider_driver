@@ -11,10 +11,13 @@ import '../../Api/CustomeButton.dart';
 import '../../Api/apihelper.dart';
 import '../../utils/PushNotificationService.dart';
 import '../../utils/colors.dart';
+import 'signup_draft.dart';
 
 class BankDetailsScr extends StatefulWidget {
   String? name;
   String? email;
+  String? password;
+  String? signupToken;
   String? mobile;
   String? gender;
   String? experience;
@@ -30,19 +33,22 @@ class BankDetailsScr extends StatefulWidget {
   String? licenseBackImage;
   String? dob;
   String? edob;
-  String? password;
   String? alcohal;
   String? address;
   String? state;
   String? city;
   String? pincode;
   String? region;
+  String? licenseNo;
+  final SignupDraft draft;
 
   BankDetailsScr(
       {Key,
       key,
       this.name,
       this.email,
+      this.password,
+      this.signupToken,
       this.mobile,
       this.gender,
       this.experience,
@@ -58,13 +64,14 @@ class BankDetailsScr extends StatefulWidget {
       this.emergencycontact,
       this.emergencyemail,
       this.emergencyemailmain,
-      this.password,
       this.alcohal,
       this.address,
       this.state,
       this.city,
       this.pincode,
-      this.region});
+      this.region,
+      this.licenseNo,
+      required this.draft});
 
   @override
   State<BankDetailsScr> createState() => _BankDetailsScrState();
@@ -72,6 +79,7 @@ class BankDetailsScr extends StatefulWidget {
 
 class _BankDetailsScrState extends State<BankDetailsScr> {
   bool isLoading = false;
+  bool _checked = false;
   final _formKey = GlobalKey<FormState>();
 
   String _toApiDate(String? value) {
@@ -97,12 +105,11 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
     }
   }
 
-  final banknameC = TextEditingController();
-  final accountNumberC = TextEditingController();
-  final licenceNumberc = TextEditingController();
-  final referralNumberc = TextEditingController();
-  final ifscC = TextEditingController();
-  final upiIdC = TextEditingController();
+  late final banknameC = widget.draft.bankName;
+  late final accountNumberC = widget.draft.accountNumber;
+  late final referralNumberc = widget.draft.referralCode;
+  late final ifscC = widget.draft.ifsc;
+  late final upiIdC = widget.draft.upiId;
   var lat;
   var long;
   Position? currentLocation;
@@ -125,6 +132,7 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
       filled: true,
       fillColor: Colors.white,
       counterText: '',
+      errorMaxLines: 3,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -197,192 +205,188 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Form(
-        key: _formKey,
-        child: Stack(
-          children: [
-            customAuthDegine(context, "assets/sign up.png"),
-            Container(
-              margin: EdgeInsets.only(
-                  top: MediaQuery.of(context).size.height * 0.33),
-              height: MediaQuery.of(context).size.height * 0.69,
-              width: MediaQuery.of(context).size.width,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              decoration: const BoxDecoration(
-                color: Color(0xffF6F6F6),
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(30),
-                  topRight: Radius.circular(30),
+    // Going back while the request runs would hide its result.
+    return PopScope(
+      canPop: !isLoading,
+      child: Scaffold(
+        body: Form(
+          key: _formKey,
+          // After a failed check, each error goes away as soon as it is fixed.
+          autovalidateMode:
+              _checked ? AutovalidateMode.always : AutovalidateMode.disabled,
+          child: Stack(
+            children: [
+              customAuthDegine(context, "assets/sign up.png"),
+              Container(
+                margin: EdgeInsets.only(
+                    top: MediaQuery.of(context).size.height * 0.33),
+                height: MediaQuery.of(context).size.height * 0.69,
+                width: MediaQuery.of(context).size.width,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: const BoxDecoration(
+                  color: Color(0xffF6F6F6),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(30),
+                    topRight: Radius.circular(30),
+                  ),
                 ),
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    _stepIndicator(2),
-                    Row(
-                      children: const [
-                        Text(
-                          'Bank Details',
-                          style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      _stepIndicator(2),
+                      Row(
+                        children: const [
+                          Text(
+                            'Bank Details',
+                            style: TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
 
-                    // ── Bank Name ─────────────────────────────────────────
-                    TextFormField(
-                      controller: banknameC,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: _dec('Bank Name', Icons.account_balance),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty)
-                          return 'Please Enter Bank Name';
-                        final v = value.trim();
-                        if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(v))
-                          return 'Bank Name must contain only letters';
-                        if (v.length < 3)
-                          return 'Please enter a valid Bank Name';
-                        // reject if all characters are the same (e.g. "aaaaaaa")
-                        if (RegExp(r'^(.)\1+$').hasMatch(v.replaceAll(' ', '')))
-                          return 'Please enter a valid Bank Name';
-                        if (v.split(RegExp(r'\s+')).every((w) => w.length < 2))
-                          return 'Please enter the full Bank Name';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Account Number ────────────────────────────────────
-                    TextFormField(
-                      keyboardType: TextInputType.number,
-                      controller: accountNumberC,
-                      maxLength: 18,
-                      decoration:
-                          _dec('Account Number', Icons.account_balance_wallet),
-                      validator: (value) {
-                        if (value == null || value.isEmpty)
-                          return 'Please Enter Account Number';
-                        if (!RegExp(r'^[0-9]+$').hasMatch(value))
-                          return 'Account Number must contain only digits';
-                        if (value.length < 9)
-                          return 'Account Number must be at least 9 digits';
-                        if (value.length > 18)
-                          return 'Account Number must not exceed 18 digits';
-                        // reject all same digits (e.g. 111111111, 000000000)
-                        if (RegExp(r'^(.)\1+$').hasMatch(value))
-                          return 'Please enter a valid Account Number';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── Licence Number ────────────────────────────────────
-                    TextFormField(
-                      keyboardType: TextInputType.text,
-                      controller: licenceNumberc,
-                      maxLength: 25,
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: _dec('Licence Number', Icons.credit_card),
-                      validator: (value) {
-                        if (value!.isEmpty)
-                          return 'Please Select Licence Number';
-                        if (!RegExp(r'^[A-Za-z0-9]+$').hasMatch(value))
-                          return 'Licence Number must be alphanumeric';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── IFSC Code ─────────────────────────────────────────
-                    TextFormField(
-                      maxLength: 11,
-                      textCapitalization: TextCapitalization.characters,
-                      controller: ifscC,
-                      decoration:
-                          _dec('IFSC Code', Icons.account_balance_outlined),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty)
-                          return 'Please Enter IFSC Code';
-                        final v = value.trim().toUpperCase();
-                        if (v.length != 11)
-                          return 'IFSC Code must be exactly 11 characters';
-                        if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(v))
-                          return 'Invalid IFSC (e.g. SBIN0001234 — 4 letters, 0, 6 alphanumeric)';
-                        // reject all same chars after prefix
-                        final suffix = v.substring(5);
-                        if (RegExp(r'^(.)\1+$').hasMatch(suffix))
-                          return 'Please enter a valid IFSC Code';
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
-
-                    // ── UPI Id ────────────────────────────────────────────
-                    TextFormField(
-                      maxLength: 50,
-                      controller: upiIdC,
-                      decoration: _dec('UPI Id', Icons.payment, req: false),
-                      validator: (value) {
-                        if (value != null && value.trim().isNotEmpty) {
+                      // ── Bank Name ─────────────────────────────────────────
+                      TextFormField(
+                        controller: banknameC,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: _dec('Bank Name', Icons.account_balance),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty)
+                            return 'Please Enter Bank Name';
                           final v = value.trim();
-                          // UPI format: localpart@psp  (e.g. name@okaxis, 9876543210@paytm)
-                          if (!RegExp(r'^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$')
-                              .hasMatch(v))
-                            return 'Invalid UPI ID — format: name@bank (e.g. abc@okaxis)';
-                          final parts = v.split('@');
-                          if (parts[0].length < 2)
-                            return 'UPI ID handle is too short';
-                          if (parts[1].length < 2)
-                            return 'UPI bank suffix is too short';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 8),
+                          if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(v))
+                            return 'Bank Name must contain only letters';
+                          if (v.length < 3)
+                            return 'Please enter a valid Bank Name';
+                          // reject if all characters are the same (e.g. "aaaaaaa")
+                          if (RegExp(r'^(.)\1+$')
+                              .hasMatch(v.replaceAll(' ', '')))
+                            return 'Please enter a valid Bank Name';
+                          if (v
+                              .split(RegExp(r'\s+'))
+                              .every((w) => w.length < 2))
+                            return 'Please enter the full Bank Name';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
 
-                    // ── Referral Code ─────────────────────────────────────
-                    TextFormField(
-                      maxLength: 18,
-                      controller: referralNumberc,
-                      decoration: _dec(
-                          'Referral Code (Optional)', Icons.card_giftcard,
-                          req: false),
-                    ),
-                    const SizedBox(height: 32),
+                      // ── Account Number ────────────────────────────────────
+                      TextFormField(
+                        keyboardType: TextInputType.number,
+                        controller: accountNumberC,
+                        maxLength: 18,
+                        decoration: _dec(
+                            'Account Number', Icons.account_balance_wallet),
+                        validator: (value) {
+                          if (value == null || value.isEmpty)
+                            return 'Please Enter Account Number';
+                          if (!RegExp(r'^[0-9]+$').hasMatch(value))
+                            return 'Account Number must contain only digits';
+                          if (value.length < 9)
+                            return 'Account Number must be at least 9 digits';
+                          if (value.length > 18)
+                            return 'Account Number must not exceed 18 digits';
+                          // reject all same digits (e.g. 111111111, 000000000)
+                          if (RegExp(r'^(.)\1+$').hasMatch(value))
+                            return 'Please enter a valid Account Number';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
 
-                    // ── Sign Up button ────────────────────────────────────
-                    InkWell(
-                      onTap: () {
-                        if (isLoading) return;
-                        if (_formKey.currentState!.validate()) {
-                          signUp();
-                        }
-                      },
-                      child: !isLoading
-                          ? Container(
-                              height: 52,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  color: MyColorName.primaryLite),
-                              child: const Center(
-                                child: Text(
-                                  "Sign Up",
-                                  style: TextStyle(
-                                      color: Colors.white, fontSize: 18),
+                      // ── IFSC Code ─────────────────────────────────────────
+                      TextFormField(
+                        maxLength: 11,
+                        textCapitalization: TextCapitalization.characters,
+                        controller: ifscC,
+                        decoration:
+                            _dec('IFSC Code', Icons.account_balance_outlined),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty)
+                            return 'Please Enter IFSC Code';
+                          final v = value.trim().toUpperCase();
+                          if (v.length != 11)
+                            return 'IFSC Code must be exactly 11 characters';
+                          if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(v))
+                            return 'Invalid IFSC (e.g. SBIN0001234 — 4 letters, 0, 6 alphanumeric)';
+                          // reject all same chars after prefix
+                          final suffix = v.substring(5);
+                          if (RegExp(r'^(.)\1+$').hasMatch(suffix))
+                            return 'Please enter a valid IFSC Code';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── UPI Id ────────────────────────────────────────────
+                      TextFormField(
+                        maxLength: 50,
+                        controller: upiIdC,
+                        decoration: _dec('UPI Id', Icons.payment, req: false),
+                        validator: (value) {
+                          if (value != null && value.trim().isNotEmpty) {
+                            final v = value.trim();
+                            // UPI format: localpart@psp  (e.g. name@okaxis, 9876543210@paytm)
+                            if (!RegExp(r'^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$')
+                                .hasMatch(v))
+                              return 'Invalid UPI ID — format: name@bank (e.g. abc@okaxis)';
+                            final parts = v.split('@');
+                            if (parts[0].length < 2)
+                              return 'UPI ID handle is too short';
+                            if (parts[1].length < 2)
+                              return 'UPI bank suffix is too short';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      // ── Referral Code ─────────────────────────────────────
+                      TextFormField(
+                        maxLength: 18,
+                        controller: referralNumberc,
+                        decoration: _dec(
+                            'Referral Code (Optional)', Icons.card_giftcard,
+                            req: false),
+                      ),
+                      const SizedBox(height: 32),
+
+                      // ── Sign Up button ────────────────────────────────────
+                      InkWell(
+                        onTap: () {
+                          if (isLoading) return;
+                          closeKeyboard();
+                          setState(() => _checked = true);
+                          if (validateSignupForm(_formKey)) {
+                            signUp();
+                          }
+                        },
+                        child: !isLoading
+                            ? Container(
+                                height: 52,
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
+                                    color: MyColorName.primaryLite),
+                                child: const Center(
+                                  child: Text(
+                                    "Sign Up",
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 18),
+                                  ),
                                 ),
-                              ),
-                            )
-                          : LoadingWidget(context),
-                    ),
-                    const SizedBox(height: 100),
-                  ],
+                              )
+                            : LoadingWidget(context),
+                      ),
+                      const SizedBox(height: 100),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+              const SignupBackButton(),
+            ],
+          ),
         ),
       ),
     );
@@ -400,24 +404,27 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
       'emergency_contact1_email': widget.emergencyemail.toString(),
       'emergency_contact2_email': widget.emergencyemailmain.toString(),
       'user_email': widget.email.toString(),
+      'password': widget.password ?? '',
+      // The first step already compared both fields
+      'confirm_password': widget.password ?? '',
+      'signup_token': widget.signupToken ?? '',
       'gender': widget.gender.toString(),
       'driving_exp': widget.experience.toString(),
-      'password': widget.password.toString(),
       'driver_console_alcohal': widget.alcohal.toString(),
       'current_address': widget.address.toString(),
       'region': widget.region.toString(),
       'state': widget.state.toString(),
       'city': widget.city.toString(),
       'pin_code': widget.pincode.toString(),
-      'bank_name': banknameC.text.toString(),
+      'bank_name': banknameC.text.trim(),
       'account_number': accountNumberC.text.toString(),
-      'license_no': licenceNumberc.text.toString(),
-      'ifsc_code': ifscC.text.toString(),
-      'upi_id': upiIdC.text.toString(),
-      'longitude': long.toString(),
-      'latitude': lat.toString(),
+      'license_no': widget.licenseNo.toString(),
+      'ifsc_code': ifscC.text.trim().toUpperCase(),
+      'upi_id': upiIdC.text.trim(),
+      'longitude': long?.toString() ?? '',
+      'latitude': lat?.toString() ?? '',
       'dob': _toApiDate(widget.dob),
-      'friends_code': referralNumberc.text.toString(),
+      'friends_code': referralNumberc.text.trim(),
       'driving_expire': _toApiDate(widget.edob)
     };
 
@@ -450,8 +457,10 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
           getData['message']?.toString() ?? 'Something went wrong';
       if (success == true) {
         Fluttertoast.showToast(msg: "${msg}");
-        Navigator.push(
-            context, MaterialPageRoute(builder: (context) => LoginScreen()));
+        Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => LoginScreen()),
+            (route) => false);
       } else {
         Fluttertoast.showToast(msg: "${msg}");
         // customSnackbar(context, msg);
@@ -478,7 +487,6 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
 //         customSnackbar(context, msg);
 //       }
     } catch (e) {
-      print("askjdhjsjasdgashahssasdasdasd");
       if (mounted) {
         setState(() => isLoading = false);
         Fluttertoast.showToast(msg: "Something went wrong. Please try again.");
@@ -489,8 +497,8 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
 
   Future getUserCurrentLocation() async {
     var status = await Permission.location.request();
-    if (status.isDenied) {
-    } else if (status.isGranted) {
+    if (!status.isGranted) return; // The location is optional here.
+    try {
       await Geolocator.getCurrentPosition(
               desiredAccuracy: LocationAccuracy.high)
           .then((position) {
@@ -501,9 +509,7 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
             long = currentLocation?.longitude;
           });
       });
-    } else if (status.isPermanentlyDenied) {
-      openAppSettings();
-    }
+    } catch (_) {}
   }
 
   @override

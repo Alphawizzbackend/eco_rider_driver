@@ -4,7 +4,6 @@ import 'package:pristine_andaman_driver/utils/colors.dart';
 void customSnackbar(BuildContext context, String msg) {
   if (!context.mounted) return;
   try {
-    final width = MediaQuery.of(context).size.width;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Container(
         padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
@@ -16,8 +15,7 @@ void customSnackbar(BuildContext context, String msg) {
           children: [
             Icon(Icons.info, color: MyColorName.whiteTemp),
             SizedBox(width: 8.0),
-            SizedBox(
-              width: width / 1.5,
+            Expanded(
               child: Text(
                 msg,
                 maxLines: 4,

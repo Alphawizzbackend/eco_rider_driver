@@ -47,7 +47,6 @@ class _RideInfoPageState extends State<RideInfoPage>
 
   Future<bool> onWill() async {
     DateTime now = DateTime.now();
-    print(widget.model.bookingType.toString());
     if (widget.model.acceptReject == "3" ||
         !widget.model.bookingType.toString().contains("Point")) {
       Navigator.pop(context);
@@ -62,6 +61,11 @@ class _RideInfoPageState extends State<RideInfoPage>
       return Future.value();
     }
     return Future.value();
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
   }
 
   ApiBaseHelper apiBase = new ApiBaseHelper();
@@ -82,7 +86,6 @@ class _RideInfoPageState extends State<RideInfoPage>
         request.fields["accept_reject"] = status1.toString();
         request.fields["booking_id"] = bookingId;
         request.fields["otp"] = otpController.text.toString();
-        print('startride fields: ${request.fields}');
 
         for (var img in localSelectedImages) {
           try {
@@ -99,20 +102,12 @@ class _RideInfoPageState extends State<RideInfoPage>
               img.path,
               contentType: contentType,
             ));
-            print("Attached image: ${img.path}");
-          } catch (e) {
-            print("Failed to attach image ${img.path}: $e");
-          }
+          } catch (e) {}
         }
-
-        print("Total images attached: ${request.files.length}");
 
         var streamedResponse =
             await request.send().timeout(const Duration(seconds: 120));
         var response = await http.Response.fromStream(streamedResponse);
-
-        print("start_ride status: ${response.statusCode}");
-        print("start_ride body: ${response.body}");
 
         if (response.body.trim().isEmpty) {
           setState(() {
@@ -144,9 +139,11 @@ class _RideInfoPageState extends State<RideInfoPage>
           setState(() {
             widget.model.acceptReject = "6";
           });
+        } else {
+          // The ride may have been cancelled or started meanwhile.
+          getCurrentInfo();
         }
       } catch (e) {
-        print("startRideOtp error: $e");
         setState(() {
           acceptStatus = false;
         });
@@ -192,67 +189,6 @@ class _RideInfoPageState extends State<RideInfoPage>
   // -------------------------
   // SUBMIT → MULTIPART API
   // -------------------------
-  uploadImages() async {
-    if (selectedImages.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please select at least 1 image")),
-      );
-      return;
-    }
-
-    setState(() => isLoading = true);
-
-    var request = http.MultipartRequest(
-      'POST',
-      Uri.parse("https://yourapi.com/upload"),
-    );
-
-    for (var img in selectedImages) {
-      try {
-        // Prefer reading bytes from XFile
-        final bytes = await img.readAsBytes();
-        final fileName = img.name.isNotEmpty
-            ? img.name
-            : img.path.split(Platform.pathSeparator).last;
-        final mimeStr = lookupMimeType(img.path) ?? lookupMimeType(fileName);
-        MediaType? contentType;
-        if (mimeStr != null) {
-          final parts = mimeStr.split('/');
-          contentType = MediaType(parts[0], parts[1]);
-        }
-
-        final multipartFile = http.MultipartFile.fromBytes(
-          'images[]',
-          bytes,
-          filename: fileName,
-          contentType: contentType,
-        );
-        request.files.add(await multipartFile);
-      } catch (e) {
-        // Fallback to fromPath if bytes fail
-        try {
-          request.files
-              .add(await http.MultipartFile.fromPath('images[]', img.path));
-        } catch (e2) {
-          print('uploadImages: failed to attach ${img.path}: $e2');
-        }
-      }
-    }
-
-    var response = await request.send();
-    setState(() => isLoading = false);
-
-    if (response.statusCode == 200) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Upload successful")),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Upload failed")),
-      );
-    }
-  }
-
   // Returns the list of picked image files (or null if cancelled).
   Future<List<XFile>?> showImageDialog() async {
     List<XFile> localSelected = List.from(selectedImages);
@@ -372,6 +308,19 @@ class _RideInfoPageState extends State<RideInfoPage>
     return result;
   }
 
+  Future<void> loadCompletedRide(String bookingId) async {
+    Map response = await apiBase.postAPICall(
+        Uri.parse(baseUrl1 + "Payment/get_all_complete_single"),
+        {"driver_id": curUserId, "booking_id": bookingId});
+    if (response['status'] == true && mounted) {
+      try {
+        widget.model = MyRideModel.fromJson(response['data'][0]);
+      } catch (_) {
+        // Keep the ride as it was loaded before.
+      }
+    }
+  }
+
   Future<void> bookingStatus(String bookingId, String status1) async {
     acceptStatus = true;
     setState(() {});
@@ -380,23 +329,13 @@ class _RideInfoPageState extends State<RideInfoPage>
 
     if (isNetwork) {
       try {
-        String ExtraTime = getExtraTime();
-        String dropTime = widget.model.dropTime.toString();
-        String dropDate = widget.model.dropDate.toString();
-        String dateTimeString = "$dropDate $dropTime";
-        DateTime formattedTime =
-            DateFormat("yyyy-MM-dd HH:mm:ss").parse(dateTimeString);
-        if (formattedTime.isBefore(DateTime.now())) {
-          ExtraTime = "0";
-        }
         var uri = Uri.parse("${baseUrl1}payment/complete_ride_driver");
         var request = http.MultipartRequest('POST', uri);
         request.fields['driver_id'] = curUserId ?? '';
         request.fields['accept_reject'] = status1;
         request.fields['booking_id'] = bookingId;
         request.fields['otp'] = otpController.text.toString();
-        request.fields['extra_time'] = ExtraTime;
-        print("filesssssss ${request.fields}");
+        request.fields['extra_time'] = getExtraTime();
 
         // for (var img in uploadedImages) {
         //   try {
@@ -408,11 +347,8 @@ class _RideInfoPageState extends State<RideInfoPage>
         //   }
         // }
 
-        print("Total Images to Upload: ${selectedImages.length}");
-
         for (var img in selectedImages) {
           try {
-            print("Attempting to attach XFile: ${img.path}");
             final bytes = await img.readAsBytes();
             final fileName = img.name.isNotEmpty
                 ? img.name
@@ -432,25 +368,22 @@ class _RideInfoPageState extends State<RideInfoPage>
               contentType: contentType,
             );
             request.files.add(await multipartFile);
-          } catch (e) {
-            print("Failed to attach image ${img.path}: $e");
-          }
+          } catch (e) {}
         }
 
-        print("Total Images Added: ${request.files.length}");
-        for (var f in request.files) {
-          print("📸 File: ${f.filename}");
-        }
         try {
           // Add timeouts so the UI doesn't wait indefinitely
           var streamedResponse =
-              await request.send().timeout(Duration(seconds: 30));
+              await request.send().timeout(Duration(seconds: 120));
           var response = await http.Response.fromStream(streamedResponse)
               .timeout(Duration(seconds: 30));
           var jsonResponse = json.decode(response.body);
 
           String msg = jsonResponse['message'] ?? '';
           if (jsonResponse['status'] == true) {
+            // Overtime may have changed the fare.
+            await loadCompletedRide(bookingId);
+            if (!mounted) return;
             UI.setSnackBar(msg, context, color: Colors.green);
             Navigator.pop(context, true);
             showDialog(
@@ -459,14 +392,14 @@ class _RideInfoPageState extends State<RideInfoPage>
             );
           } else {
             UI.setSnackBar(msg.isEmpty ? "Something went wrong" : msg, context);
+            // The ride may have been cancelled or completed meanwhile.
+            getCurrentInfo();
           }
         } on TimeoutException catch (_) {
           // Timeout while sending or waiting for response
-          print('bookingStatus: request timed out');
           UI.setSnackBar("Upload timed out. Please try again", context);
         } catch (e) {
-          print('bookingStatus: unexpected error: $e');
-          UI.setSnackBar("Error: $e", context);
+          UI.setSnackBar("Something Went Wrong. Please try again.", context);
         } finally {
           acceptStatus = false;
           setState(() {});
@@ -474,8 +407,7 @@ class _RideInfoPageState extends State<RideInfoPage>
       } on TimeoutException {
         UI.setSnackBar("Something Went Wrong (Timeout)", context);
       } catch (e) {
-        UI.setSnackBar("Error: $e", context);
-        print("❌ Upload Error: $e");
+        UI.setSnackBar("Something Went Wrong. Please try again.", context);
       } finally {
         acceptStatus = false;
         setState(() {});
@@ -487,26 +419,22 @@ class _RideInfoPageState extends State<RideInfoPage>
     }
   }
 
+  // Minutes past the booked drop time; the server bills them as overtime.
   String getExtraTime() {
     String dropTime = widget.model.dropTime.toString();
     String dropDate = widget.model.dropDate.toString();
     try {
       String dateTimeString = "$dropDate $dropTime";
-      print("Parsing: $dateTimeString");
       DateTime dropDateTime = DateTime.parse(dateTimeString);
-      print("Parsed dropDateTime: $dropDateTime");
 
       DateTime now = DateTime.now();
-      print("Now: $now");
 
       Duration difference = now.difference(dropDateTime);
-      print("Difference in minutes: ${difference.inMinutes / 60}");
 
       if (difference.isNegative) return "0";
 
-      return (difference.inMinutes / 60).toString();
+      return difference.inMinutes.toString();
     } catch (e) {
-      print("Date parsing failed: $e");
       return "0";
     }
   }
@@ -606,6 +534,9 @@ class _RideInfoPageState extends State<RideInfoPage>
 
     final XFile? photo = await picker.pickImage(
       source: ImageSource.camera,
+      // Full size photos are too big to upload on a mobile network.
+      maxWidth: 1600,
+      imageQuality: 75,
       preferredCameraDevice:
           photoIndex == 0 ? CameraDevice.front : CameraDevice.rear,
     );
@@ -701,7 +632,9 @@ class _RideInfoPageState extends State<RideInfoPage>
                   backgroundColor: MyColorName.primaryLite,
                   disabledBackgroundColor: Colors.grey.shade300,
                 ),
-                label: Text(selfieDone ? 'Selfie Done' : 'Take Selfie'),
+                label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(selfieDone ? 'Selfie Done' : 'Take Selfie')),
               ),
             ),
             const SizedBox(width: 8),
@@ -719,7 +652,9 @@ class _RideInfoPageState extends State<RideInfoPage>
                   backgroundColor: MyColorName.primaryLite,
                   disabledBackgroundColor: Colors.grey.shade300,
                 ),
-                label: Text(carDone ? 'Car Done' : 'Take Car Photo'),
+                label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(carDone ? 'Car Done' : 'Take Car Photo')),
               ),
             ),
           ],
@@ -1040,7 +975,10 @@ class _RideInfoPageState extends State<RideInfoPage>
   cancelStatus(String bookingId, status1) async {
     await App.init();
     isNetwork = await isNetworkAvailable();
-    if (isNetwork) {
+    if (reasonList.isEmpty) {
+      setSnackbar("Please select a reason", context);
+      getReason();
+    } else if (isNetwork) {
       try {
         Map data;
         data = {
@@ -1050,25 +988,27 @@ class _RideInfoPageState extends State<RideInfoPage>
           "booking_id": bookingId,
           "reason": reasonList[indexReason].reason,
         };
-        print("cancel_ride Ride ==== $data");
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl1 + "payment/cancel_ride_user_driver"), data);
-        print(response);
         setState(() {
           acceptStatus = false;
         });
-        String msg = response['message'];
-        setSnackbar(msg, context);
-        if (response['status']) {
-          Navigator.pop(context);
+        setSnackbar(response['message'].toString(), context);
+        if (response['status'] == true && mounted) {
+          // The reason sheet may already have been swiped away.
+          if (persistentBottomSheetController1 != null) {
+            Navigator.pop(context);
+          }
           Navigator.pop(context, true);
         }
-      } on TimeoutException catch (_) {
+      } catch (_) {
         setSnackbar("Something Went Wrong", context);
       }
     } else {
       setSnackbar("No Internet Connection", context);
     }
+    isLoading = false;
+    persistentBottomSheetController1?.setState?.call(() {});
   }
 
   List<ReasonModel> reasonList = [];
@@ -1079,23 +1019,20 @@ class _RideInfoPageState extends State<RideInfoPage>
     if (isNetwork) {
       try {
         Map data = {"type": "Driver"};
-        print("cancel_ride Reason ==== $data");
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl1 + "payment/cancel_ride_reason"), data);
-        print(response);
         setState(() {
           acceptStatus = false;
         });
-        String msg = response['message'];
-        setSnackbar(msg, context);
-        if (response['status']) {
-          for (var v in response['data']) {
-            setState(() {
-              reasonList.add(new ReasonModel.fromJson(v));
-            });
-          }
+        if (response['status'] == true) {
+          setState(() {
+            reasonList = [
+              for (var v in response['data']) new ReasonModel.fromJson(v)
+            ];
+            indexReason = 0;
+          });
         }
-      } on TimeoutException catch (_) {
+      } catch (_) {
         setSnackbar("Something Went Wrong", context);
       }
     } else {
@@ -1112,7 +1049,6 @@ class _RideInfoPageState extends State<RideInfoPage>
             context: context,
             onResult: (result) {
               widget.updateIndex++;
-              print("result" + result);
               if (result == "update") {
                 setState(() {
                   saveStatus = false;
@@ -1155,24 +1091,19 @@ class _RideInfoPageState extends State<RideInfoPage>
         if (background) {
           background = false;
           getCurrentInfo();
-          print("app in resumed from background");
         }
         break;
       case AppLifecycleState.inactive:
         background = true;
-        print("app is in inactive state");
         break;
       case AppLifecycleState.paused:
         background = true;
-        print("app is in paused state");
         break;
       case AppLifecycleState.detached:
         background = true;
-        print("app has been removed");
         break;
       case AppLifecycleState.hidden:
         background = true;
-        print("app has been hidden");
         break;
     }
   }
@@ -1183,28 +1114,35 @@ class _RideInfoPageState extends State<RideInfoPage>
       Map params = {
         "driver_id": curUserId,
       };
-      print("GET DRIVER BOOKING RIDE ====== $params");
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "Payment/get_driver_booking_ride"), params);
-      if (mounted)
+      if (!mounted) return;
+      setState(() {
+        saveStatus = true;
+      });
+      if (response['network_error'] == true) return;
+      // The list holds all open rides of the driver, newest first.
+      final rides = response['status'] == true ? response["data"] as List : [];
+      final v = rides.firstWhere(
+          (ride) =>
+              ride['booking_id'].toString() ==
+              widget.model.bookingId.toString(),
+          orElse: () => null);
+      if (v != null) {
         setState(() {
-          saveStatus = true;
+          widget.model = MyRideModel.fromJson(v);
         });
-      if (response['status']) {
-        var v = response["data"][0];
-        if (mounted)
-          setState(() {
-            widget.model = MyRideModel.fromJson(v);
-          });
       } else {
-        if (mounted) {
-          setState(() {
-            condition = true;
-          });
-          Navigator.pop(context, true);
-        }
+        setState(() {
+          condition = true;
+        });
+        // Close open dialogs first, then this page.
+        final page = ModalRoute.of(context);
+        Navigator.popUntil(context, (route) => route == page);
+        if (persistentBottomSheetController1 != null) Navigator.pop(context);
+        Navigator.pop(context, true);
       }
-    } on TimeoutException catch (_) {
+    } catch (_) {
       setSnackbar("Something Went Wrong", context);
       setState(() {
         saveStatus = true;
@@ -1234,7 +1172,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                 fontFamily: fontBold),
             boxHeight(20),
             reasonList.length > 0
-                ? Container(
+                ? Flexible(
                     child: ListView.builder(
                         shrinkWrap: true,
                         itemCount: reasonList.length,
@@ -1312,7 +1250,8 @@ class _RideInfoPageState extends State<RideInfoPage>
             // ),
             Row(
               children: [
-                InkWell(
+                Expanded(
+                    child: InkWell(
                   onTap: () {
                     Navigator.pop(context);
                   },
@@ -1332,11 +1271,13 @@ class _RideInfoPageState extends State<RideInfoPage>
                       ),
                     ),
                   ),
-                ),
+                )),
                 boxWidth(10),
-                InkWell(
+                Expanded(
+                    child: InkWell(
                   onTap: () {
-                    persistentBottomSheetController1!.setState!(() {
+                    if (isLoading) return;
+                    persistentBottomSheetController1?.setState?.call(() {
                       isLoading = true; // sirf yaha change
                     });
 
@@ -1368,13 +1309,16 @@ class _RideInfoPageState extends State<RideInfoPage>
                             ),
                           ),
                         ),
-                ),
+                )),
               ],
             ),
             boxHeight(40),
           ],
         ),
       );
+    });
+    persistentBottomSheetController1!.closed.whenComplete(() {
+      persistentBottomSheetController1 = null;
     });
   }
 
@@ -1383,9 +1327,7 @@ class _RideInfoPageState extends State<RideInfoPage>
     String contactKey = 'contact_id_${widget.model.uneaqueId.toString()}';
     String? savedContactId = prefs.getString(contactKey);
 
-    print('Opening chat with contactKey: $contactKey');
-    print('Retrieved contactId: $savedContactId');
-
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -1394,7 +1336,7 @@ class _RideInfoPageState extends State<RideInfoPage>
             userType: 'driver',
             contactId: savedContactId ?? '',
             contactName: name.toString(),
-            contactEmail: widget.model.userId.toString(),
+            contactEmail: email,
             bookingId: widget.model.uneaqueId.toString()),
       ),
     );
@@ -1402,10 +1344,6 @@ class _RideInfoPageState extends State<RideInfoPage>
 
   @override
   Widget build(BuildContext context) {
-    print(
-        "USEasffR IMAGE====== $imagePath${widget.model.userImage.toString().split("/").last}");
-    print("USER IMAGE====== ${widget.model.hours}");
-    getExtraTime();
     var theme = Theme.of(context);
     return SafeArea(
       child: WillPopScope(
@@ -1440,19 +1378,25 @@ class _RideInfoPageState extends State<RideInfoPage>
                                               ? true
                                               : false,
                                           SOURCE_LOCATION: LatLng(
-                                            double.parse(widget.model.latitude
-                                                .toString()),
-                                            double.parse(
-                                              widget.model.longitude.toString(),
-                                            ),
+                                            double.tryParse(widget
+                                                    .model.latitude
+                                                    .toString()) ??
+                                                0.0,
+                                            double.tryParse(
+                                                  widget.model.longitude
+                                                      .toString(),
+                                                ) ??
+                                                0.0,
                                           ),
                                           DEST_LOCATION: LatLng(
-                                            double.parse(
-                                                widget.model.dropLatitude ??
-                                                    "0.0"),
-                                            double.parse(
-                                                widget.model.dropLongitude ??
-                                                    "0.0"),
+                                            double.tryParse(
+                                                    widget.model.dropLatitude ??
+                                                        "0.0") ??
+                                                0.0,
+                                            double.tryParse(widget
+                                                        .model.dropLongitude ??
+                                                    "0.0") ??
+                                                0.0,
                                           ),
                                         )
                                       : Center(
@@ -1467,8 +1411,10 @@ class _RideInfoPageState extends State<RideInfoPage>
                                                 "6") {
                                               String url =
                                                   "https://www.google.com/maps/dir/?api=1&origin=${latitude.toString()},${longitude.toString()}&destination=${widget.model.dropLatitude},${widget.model.dropLongitude}&travel_mode=driving&dir_action=navigate";
-                                              print(url);
                                               launch(url);
+                                            } else {
+                                              Common().toast(
+                                                  "Start the ride to track location");
                                             }
                                           },
                                           child: Container(
@@ -1624,6 +1570,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                                             Flexible(
                                               child: InkWell(
                                                 onTap: () {
+                                                  if (acceptStatus) return;
                                                   if (widget
                                                           .model.acceptReject ==
                                                       "1") {
@@ -1631,7 +1578,6 @@ class _RideInfoPageState extends State<RideInfoPage>
                                                         widget.model.bookingId!,
                                                         "6");
                                                   } else {
-                                                    print("complete");
                                                     completeRide(
                                                         widget.model.bookingId!,
                                                         "3");
@@ -2070,7 +2016,10 @@ class _RideInfoPageState extends State<RideInfoPage>
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      widget.model.username.toString(),
+                                      (widget.model.username ?? 'Customer')
+                                          .toString(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.titleLarge,
                                     ),
                                     Spacer(flex: 2),
@@ -2092,7 +2041,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                                     'Trip ID-${getString1(widget.model.uneaqueId.toString())}',
                                     style: theme.textTheme.titleSmall,
                                   ),
-                                  boxHeight(10),
+                                  boxHeight(5),
                                   InkWell(
                                     onTap: () {
                                       setState(() {
@@ -2102,7 +2051,8 @@ class _RideInfoPageState extends State<RideInfoPage>
                                     child: Container(
                                       width: 20.w,
                                       height: 4.h,
-                                      margin: EdgeInsets.all(getWidth(5)),
+                                      margin: EdgeInsets.symmetric(
+                                          horizontal: getWidth(5)),
                                       decoration: boxDecoration(
                                           radius: 5,
                                           bgColor: MyColorName.primaryLite),
@@ -2158,7 +2108,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                                                     fontSize: 18),
                                           ),
                                           trailing: Text(
-                                              '${widget.model.duration}',
+                                              '${widget.model.duration ?? ''}',
                                               style: theme.textTheme.titleLarge!
                                                   .copyWith(fontSize: 18)),
                                         ),
@@ -2192,7 +2142,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                                       children: [
                                         RowItem(
                                           getTranslated(context, "PAYMENT_VIA"),
-                                          '${widget.model.paymentMedia}',
+                                          '${widget.model.paymentMedia ?? '-'}',
                                           Icons.account_balance_wallet,
                                         ),
                                         SizedBox(width: 10),
@@ -2202,7 +2152,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                                             Icons.account_balance_wallet),
                                         RowItem(
                                             getTranslated(context, "RIDE_TYPE"),
-                                            '${widget.model.tripType}',
+                                            '${widget.model.tripType ?? '-'}',
                                             Icons.drive_eta),
                                       ],
                                     ),
@@ -2223,7 +2173,8 @@ class _RideInfoPageState extends State<RideInfoPage>
   String formatDateTime(String? dateTimeString) {
     if (dateTimeString == null || dateTimeString.isEmpty) return '';
 
-    final dateTime = DateTime.parse(dateTimeString);
+    final dateTime = DateTime.tryParse(dateTimeString);
+    if (dateTime == null) return dateTimeString;
 
     // Format: dd/MM/yyyy – hh:mm a
     return DateFormat('dd-MM-yyyy – hh:mm a').format(dateTime);
@@ -2297,8 +2248,6 @@ class _RideInfoPageState extends State<RideInfoPage>
   getDifference() {
     String date = widget.model.pickupDate.toString();
     DateTime temp = DateTime.parse(date);
-    print(temp);
-    print(date);
     if (temp.day == DateTime.now().day) {
       String time = widget.model.pickupTime.toString().split(" ")[0];
       int i = 0;
@@ -2307,7 +2256,6 @@ class _RideInfoPageState extends State<RideInfoPage>
               "pm") {
         i = 12;
       }
-      print(time);
       if (time != "") {
         DateTime temp = DateTime(
             DateTime.now().year,
@@ -2315,16 +2263,11 @@ class _RideInfoPageState extends State<RideInfoPage>
             DateTime.now().day,
             int.parse(time.split(":")[0]) + i,
             int.parse(time.split(":")[1]));
-        print("check" + temp.difference(DateTime.now()).inMinutes.toString());
-        print(temp);
-        print(DateTime.now());
-        print(1 > temp.difference(DateTime.now()).inMinutes);
         return 1 > temp.difference(DateTime.now()).inMinutes;
       } else {
         return true;
       }
     } else {
-      print(false);
       return false;
     }
   }

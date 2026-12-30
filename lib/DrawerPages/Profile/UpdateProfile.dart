@@ -11,6 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api/CustomSnackbar.dart';
 import '../../Api/CustomeButton.dart';
 import '../../utils/PushNotificationService.dart';
+import 'package:pristine_andaman_driver/utils/constant.dart' show serverRoot;
+import 'package:pristine_andaman_driver/utils/profile_dates.dart';
 
 class UpdateProfile extends StatefulWidget {
   const UpdateProfile({Key? key}) : super(key: key);
@@ -21,10 +23,8 @@ class UpdateProfile extends StatefulWidget {
 
 class _UpdateProfileState extends State<UpdateProfile> {
   static const String _displayDateFormat = 'dd-MM-yyyy';
-  static const String _apiDateFormat = 'yyyy-MM-dd';
 
-  String profileImageBaseUrl =
-      'https://developmentalphawizz.com/eco_rider/upload/customer_profiles/';
+  String profileImageBaseUrl = '${serverRoot}upload/customer_profiles/';
 
   String? _readDataField(Map data, List<String> keys) {
     for (final key in keys) {
@@ -50,67 +50,9 @@ class _UpdateProfileState extends State<UpdateProfile> {
         ? profileImageBaseUrl
         : '$profileImageBaseUrl/';
     if (value.startsWith('/')) {
-      return 'https://developmentalphawizz.com/eco_rider$value';
+      return '${serverRoot}${value.substring(1)}';
     }
     return base + value;
-  }
-
-  String _formatDateForDisplay(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return '';
-    final value = raw.trim();
-
-    final displayFormats = [_displayDateFormat, 'dd-MM-yy', 'dd/MM/yyyy', 'dd/MM/yy'];
-    for (final format in displayFormats) {
-      try {
-        return DateFormat(_displayDateFormat)
-            .format(DateFormat(format).parse(value));
-      } catch (_) {}
-    }
-
-    final apiFormats = [
-      _apiDateFormat,
-      'yyyy-MM-dd HH:mm:ss',
-      'yyyy/MM/dd',
-      'dd MMM yyyy',
-    ];
-    for (final format in apiFormats) {
-      try {
-        return DateFormat(_displayDateFormat)
-            .format(DateFormat(format).parse(value));
-      } catch (_) {}
-    }
-
-    try {
-      return DateFormat(_displayDateFormat).format(DateTime.parse(value));
-    } catch (_) {
-      return value;
-    }
-  }
-
-  String _formatDateForApi(String displayValue) {
-    if (displayValue.trim().isEmpty) return '';
-    final value = displayValue.trim();
-
-    final parseFormats = [
-      _displayDateFormat,
-      'dd-MM-yy',
-      'dd/MM/yyyy',
-      'dd/MM/yy',
-      _apiDateFormat,
-      'yyyy-MM-dd HH:mm:ss',
-    ];
-    for (final format in parseFormats) {
-      try {
-        return DateFormat(_apiDateFormat)
-            .format(DateFormat(format).parse(value));
-      } catch (_) {}
-    }
-
-    try {
-      return DateFormat(_apiDateFormat).format(DateTime.parse(value));
-    } catch (_) {
-      return value;
-    }
   }
 
   Future<void> _selectDobDate(BuildContext context) async {
@@ -124,6 +66,11 @@ class _UpdateProfileState extends State<UpdateProfile> {
         } catch (_) {}
       }
     }
+    if (initialDate.isAfter(DateTime.now()) ||
+        initialDate.isBefore(DateTime(1900))) {
+      initialDate = DateTime.now();
+    }
+
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: initialDate,
@@ -161,6 +108,21 @@ class _UpdateProfileState extends State<UpdateProfile> {
         edobCon.text = DateFormat(_displayDateFormat).format(picked);
       });
     }
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  /// Matches the saved value to the dropdown entries (the server has
+  /// "male", " Female", "Other" and empty values).
+  String? _genderOption(dynamic value) {
+    final String saved = value?.toString().trim().toLowerCase() ?? '';
+    for (final option in selectvehicle_List) {
+      if (option.toString().toLowerCase() == saved) return option.toString();
+    }
+    return saved.startsWith('other') ? 'Others' : null;
   }
 
   @override
@@ -382,6 +344,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
                     borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: () {
+                if (isLoading) return;
                 if (_formKey.currentState!.validate()) {
                   if (_selectvehiclecat == null) {
                     customSnackbar(context, 'Please Select Gender');
@@ -575,7 +538,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
                             .copyWith(counterText: ''),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty)
-                            return 'Please Select Licence Number';
+                            return 'Please Enter Licence Number';
                           if (!RegExp(r'^[A-Za-z0-9]+$').hasMatch(v.trim()))
                             return 'Licence Number must be alphanumeric';
                           return null;
@@ -607,8 +570,6 @@ class _UpdateProfileState extends State<UpdateProfile> {
                         validator: (v) {
                           if (v == null || v.trim().isEmpty)
                             return 'Please Enter Current Address';
-                          if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(v.trim()))
-                            return 'Current Address must contain only letters';
                           if (v.trim().length < 3)
                             return 'At least 3 characters';
                           return null;
@@ -794,7 +755,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 80),
+                      const SizedBox(height: 10),
 
                       // ── Emergency Contacts ───────────────────────────
                       _sectionHeader(
@@ -1007,24 +968,17 @@ class _UpdateProfileState extends State<UpdateProfile> {
     apiBaseHelper
         .postAPICall(
             Uri.parse(
-                'https://developmentalphawizz.com/eco_rider/api/driver/Authentication/get_profile_driver'),
+                '${serverRoot}api/driver/Authentication/get_profile_driver'),
             param)
         .then(
       (getDta) {
         bool error = getDta['status'];
         String msg = getDta['message'];
         if (error == true) {
-          print(
-              "===my technic==== api===${getDta['data']['gender']}===============");
-          String getGender = "${getDta['data']['gender']}";
-          String capitalizedA =
-              "${getGender[0].toUpperCase()}${getGender.substring(1)}";
-
           setState(() {
-            print("===my technic=====convert==${capitalizedA}===============");
-            profileImageBaseUrl = getDta['image_path']?.toString() ??
-                profileImageBaseUrl;
-            _selectvehiclecat = capitalizedA.toString();
+            profileImageBaseUrl =
+                getDta['image_path']?.toString() ?? profileImageBaseUrl;
+            _selectvehiclecat = _genderOption(getDta['data']['gender']);
             ownernameController.text =
                 getDta['data']['user_name']?.toString() ?? '';
             emailC.text = getDta['data']['email']?.toString() ?? '';
@@ -1038,8 +992,8 @@ class _UpdateProfileState extends State<UpdateProfile> {
             pincodecontroller.text =
                 getDta['data']['pin_code']?.toString() ?? '';
             edobCon.text =
-                _formatDateForDisplay(getDta['data']['driving_expire']?.toString());
-            dobCon.text = _formatDateForDisplay(getDta['data']['dob']?.toString());
+                profileDateForDisplay(getDta['data']['driving_expire']?.toString());
+            dobCon.text = profileDateForDisplay(getDta['data']['dob']?.toString());
             licenceNumberc.text =
                 getDta['data']['license_no']?.toString() ?? '';
             regioncontroller.text = getDta['data']['region']?.toString() ?? '';
@@ -1076,16 +1030,15 @@ class _UpdateProfileState extends State<UpdateProfile> {
             }
             police = _readDataField(getDta['data'],
                 ['police_verification_document']);
-            lat = getDta['data']['latitude'].toString();
-            lang = getDta['data']['longitude'].toString();
-            setState(() {
-              isLoading = false;
-            });
+            lat = getDta['data']['latitude']?.toString() ?? '';
+            lang = getDta['data']['longitude']?.toString() ?? '';
+            isLoading = false;
           });
         } else {
           setState(() {
             isLoading = false;
           });
+          customSnackbar(context, msg);
         }
       },
     );
@@ -1114,10 +1067,10 @@ class _UpdateProfileState extends State<UpdateProfile> {
       'pin_code': pincodecontroller.text.toString(),
       'bank_name': banknameC.text.toString(),
       'account_number': accountNumberC.text.toString(),
-      'driving_expire': _formatDateForApi(edobCon.text),
-      'dob': _formatDateForApi(dobCon.text),
+      'driving_expire': profileDateForApi(edobCon.text),
+      'dob': profileDateForApi(dobCon.text),
       'license_no': licenceNumberc.text.toString(),
-      'ifsc_code': ifscC.text.toString(),
+      'ifsc_code': ifscC.text.trim().toUpperCase(),
       'upi_id': upiIdC.text.toString(),
       'emergency_contact1': emergencyContact1C.text.toString(),
       'emergency_contact2': emergencyContact2C.text.toString(),
@@ -1127,8 +1080,8 @@ class _UpdateProfileState extends State<UpdateProfile> {
       'longitude': '${lang.toString()}',
       'latitude': '${lat.toString()}',
     };
-    print('Updateprofile_____${param}______');
 
+    checKImageFile.clear();
     if (userImg != null) {
       List<Map<String, dynamic>> imagefile = [
         {"key": "user_image", "filePath": "${userImg!.path}"},
@@ -1175,8 +1128,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
 
     try {
       final getData = await apiBaseHelper.postMultipartAPICall(
-          Uri.parse(
-              'https://developmentalphawizz.com/eco_rider/api/Authentication/api_driverupdateprofile'),
+          Uri.parse('${serverRoot}api/Authentication/api_driverupdateprofile'),
           param,
           checKImageFile);
       if (!mounted) return;
@@ -1185,11 +1137,12 @@ class _UpdateProfileState extends State<UpdateProfile> {
       setState(() => isLoading = false);
       if (error == true) {
         customSnackbar(context, msg.toString());
-        Navigator.pushReplacement(
+        Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
               builder: (context) => OfflinePage(''),
-            ));
+            ),
+            (route) => false);
       } else {
         customSnackbar(context, msg?.toString() ?? 'Update failed');
       }
@@ -1212,28 +1165,23 @@ class _UpdateProfileState extends State<UpdateProfile> {
   Future<void> pickImage(ImageSource source, String type) async {
     final pickedFile = await ImagePicker().pickImage(
       source: source,
-      maxHeight: 100,
-      maxWidth: 100,
-      imageQuality: 50, // You can adjust the image quality here
+      maxHeight: 400,
+      maxWidth: 400,
+      imageQuality: 80, // Same as in the sign-up form
     );
 
     if (pickedFile != null) {
       setState(() {
         if (type == 'aadharfront') {
           adharfronImg = File(pickedFile.path);
-          print('====dhfghh=====${adharfronImg!.path}');
         } else if (type == 'aadharback') {
           adharbackImg = File(pickedFile.path);
-          print('=======vjhhhjhj=====${adharbackImg!.path}');
         } else if (type == 'profile') {
           userImg = File(pickedFile.path);
-          print('=========zdvdgfnhnxv===${userImg!.path}');
         } else if (type == 'Verification') {
           policeImg = File(pickedFile.path);
-          print('=======sccvjhhhjhj=====${policeImg!.path}');
         } else if (type == 'license') {
           licenceImg = File(pickedFile.path);
-          print('=======vsdvshdfhfdv=====${licenceImg!.path}');
         }
       });
     }
@@ -1281,7 +1229,6 @@ class _UpdateProfileState extends State<UpdateProfile> {
                     ),
                     InkWell(
                       onTap: () {
-                        print(type);
                         Navigator.of(context).pop();
                         pickImage(ImageSource.gallery, type);
                       },
@@ -1301,7 +1248,6 @@ class _UpdateProfileState extends State<UpdateProfile> {
                     ),
                     InkWell(
                       onTap: () {
-                        print(type);
                         Navigator.of(context).pop();
                         pickImage(ImageSource.camera, type);
                       },

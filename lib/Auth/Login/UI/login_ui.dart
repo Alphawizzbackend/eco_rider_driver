@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -15,7 +13,7 @@ import 'package:pristine_andaman_driver/utils/new_utils/ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../Model/GetSignInModel.dart';
-import '../../Registration/signUp.dart';
+import '../../Registration/signup_phone_screen.dart';
 import '../../Verification/UI/verification_page.dart';
 import 'LoginScreen.dart';
 import 'login_interactor.dart';
@@ -57,7 +55,6 @@ class _LoginUIState extends State<LoginUI> {
           MaterialPageRoute(
             builder: (context) => VerificationPage(
               _numberController.text.trim().toString(),
-              model.otp.toString(),
             ),
           ),
         );
@@ -99,6 +96,11 @@ class _LoginUIState extends State<LoginUI> {
       // Toast.show("Toast plugin app", duration: Toast.lengthShort, gravity:  Toast.bottom);
       // ScaffoldMessenger.of(context).showSnackBar(snackBar);
     }
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
   }
 
   @override
@@ -216,7 +218,7 @@ class _LoginUIState extends State<LoginUI> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => SignUpScr(),
+                    builder: (context) => const SignupPhoneScreen(),
                   ),
                 );
               },
@@ -249,12 +251,10 @@ class _LoginUIState extends State<LoginUI> {
           "fcm_id": fcmToken.toString(),
           "device_id": androidInfo.id.toString(),
         };
-        print('PrintData:_____${data}______');
         Map response = await apiBase.postAPICall(
             Uri.parse(baseUrl + "send_otp_driver"), data);
-        print(response);
-        bool status = true;
-        String msg = response['message'];
+        if (!mounted) return;
+        String msg = response['message'].toString();
         setState(() {
           loading = false;
         });
@@ -264,8 +264,7 @@ class _LoginUIState extends State<LoginUI> {
           //navigateScreen(context, RegisterPage(_numberController.text.trim()));
           navigateScreen(
               context,
-              VerificationPage(_numberController.text.trim().toString(),
-                  response['otp'].toString()));
+              VerificationPage(_numberController.text.trim().toString()));
           // navigateScreen(context, VerificationPage(_numberController.text.trim()));
         } else {
           if (msg.contains("Approve")) {
@@ -310,7 +309,7 @@ class _LoginUIState extends State<LoginUI> {
                             fontFamily: fontMedium,
                             textColor: Colors.black,
                             isCentered:   true,
-                            fontSize: 10.sp,),
+                            fontSize: 15.sp,),
                           boxHeight(20),
                           ElevatedButton(onPressed: (){
                             Navigator.pushAndRemoveUntil(
@@ -320,7 +319,7 @@ class _LoginUIState extends State<LoginUI> {
                           }, child: text("OK", fontFamily: fontMedium,
                             textColor: Colors.white,
                             isCentered:   true,
-                            fontSize: 10.sp,))
+                            fontSize: 15.sp,))
                         ],
                       ),),
                   );
@@ -331,7 +330,7 @@ class _LoginUIState extends State<LoginUI> {
             //     context, RegisterPage(_numberController.text.trim()));
           }
         }
-      } on TimeoutException catch (_) {
+      } catch (_) {
         UI.setSnackBar("Something Went Wrong", context);
         setState(() {
           loading = false;

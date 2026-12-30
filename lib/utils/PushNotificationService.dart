@@ -272,6 +272,7 @@
 //   if (response['status']) {
 //   } else {}
 // }
+import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -284,31 +285,54 @@ import 'package:pristine_andaman_driver/utils/ApiBaseHelper.dart';
 import 'package:pristine_andaman_driver/utils/common.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../main.dart' show NavigationService;
 import 'constant.dart';
 
 FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
     FlutterLocalNotificationsPlugin();
 FirebaseMessaging messaging = FirebaseMessaging.instance;
 
-Future<void> backgroundMessage(RemoteMessage message) async {
-  print("Background message received: ${message.messageId}");
-}
+Future<void> backgroundMessage(RemoteMessage message) async {}
 
 class PushNotificationService {
   BuildContext context;
   ValueChanged onResult;
   PushNotificationService({required this.context, required this.onResult});
 
+  StreamSubscription<RemoteMessage>? _messageSub;
+  StreamSubscription<RemoteMessage>? _openedSub;
+
+  // Every open page listens; the system notification is shown only once.
+  static String? _lastShownMessageId;
+
+  /// The page that created this service is gone: stop listening.
+  bool _pageClosed() {
+    if (context.mounted) return false;
+    _messageSub?.cancel();
+    _openedSub?.cancel();
+    return true;
+  }
+
+  final Completer<void> _permissionAnswered = Completer<void>();
+
+  /// Done when the notification permission was answered. Android shows only one
+  /// permission question at a time, so other questions have to wait for it.
+  Future<void> get permissionAnswered => _permissionAnswered.future;
+
   Future initialise() async {
-    await messaging.requestPermission(
-      alert: true,
-      announcement: false,
-      badge: true,
-      carPlay: false,
-      criticalAlert: false,
-      provisional: false,
-      sound: true,
-    );
+    try {
+      await messaging.requestPermission(
+        alert: true,
+        announcement: false,
+        badge: true,
+        carPlay: false,
+        criticalAlert: false,
+        provisional: false,
+        sound: true,
+      );
+    } finally {
+      if (!_permissionAnswered.isCompleted) _permissionAnswered.complete();
+    }
 
     await FirebaseMessaging.instance
         .setForegroundNotificationPresentationOptions(
@@ -321,10 +345,9 @@ class PushNotificationService {
     iOSPermission();
 
     messaging.getToken().then((token) async {
-      print('FCM Token: $token');
       fcmToken = token;
-      onResult("yes");
-    });
+      if (context.mounted) onResult("yes");
+    }).catchError((_) {});
 
     // Android Initialization Settings
     const AndroidInitializationSettings initializationSettingsAndroid =
@@ -350,9 +373,7 @@ class PushNotificationService {
       onDidReceiveNotificationResponse: (NotificationResponse response) async {
         final String? payload = response.payload;
         if (payload != null) {
-          print('Notification clicked with payload: $payload');
-          Navigator.pushAndRemoveUntil(
-            context,
+          NavigationService.navigatorKey.currentState?.pushAndRemoveUntil(
             MaterialPageRoute(
               builder: (context) => OfflinePage(payload),
             ),
@@ -380,23 +401,21 @@ class PushNotificationService {
         ?.createNotificationChannel(channel);
 
     // Foreground message handler
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    if (!context.mounted) return;
+    _messageSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      if (_pageClosed()) return;
       App.localStorage.setBool("notStatus", true);
       notificationStatus = App.localStorage.getBool("notStatus")!;
-
-      print("Foreground notification received: ${message.toString()}");
 
       var data = message.notification;
       var title = data?.title ?? 'New Notification';
       var body = data?.body ?? '';
       var test = message.data;
 
-      print('Notification data: $test');
-
       bookingId = "";
 
       if (test['Booking_id'] != null) {
-        bookingId = test['Booking_id'];
+        bookingId = test['Booking_id'].toString();
       }
 
       if (title.toString().contains("update")) {
@@ -405,6 +424,11 @@ class PushNotificationService {
         onResult("cancelled");
       } else {
         onResult(bookingId.toString());
+      }
+
+      if (message.messageId != null) {
+        if (message.messageId == _lastShownMessageId) return;
+        _lastShownMessageId = message.messageId;
       }
 
       var image = message.data['image'] ?? '';
@@ -417,7 +441,7 @@ class PushNotificationService {
           title,
           body,
           type,
-          bookingId.toString() != "null" && bookingId != "" ? bookingId : "123",
+          bookingId != "null" ? bookingId : "",
         );
       }
     });
@@ -427,10 +451,10 @@ class PushNotificationService {
       if (message != null) {
         // Small delay to ensure the widget tree is fully built before calling onResult
         await Future.delayed(const Duration(milliseconds: 500));
+        if (!context.mounted) return;
         var test = message.data;
         var title = message.notification?.title ?? '';
-        bookingId = test['Booking_id'] ?? '';
-        print('App opened from terminated state. Booking_id: $bookingId, title: $title');
+        bookingId = (test['Booking_id'] ?? '').toString();
         if (title.toString().contains("update")) {
           onResult("update");
         } else if (title.toString().contains("cancelled")) {
@@ -445,11 +469,12 @@ class PushNotificationService {
     FirebaseMessaging.onBackgroundMessage(backgroundMessage);
 
     // Handle notification tap when app is in background (not killed)
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) async {
+    _openedSub = FirebaseMessaging.onMessageOpenedApp
+        .listen((RemoteMessage message) async {
+      if (_pageClosed()) return;
       var test = message.data;
       var title = message.notification?.title ?? '';
-      print('App opened from background. data: $test, title: $title');
-      bookingId = test['Booking_id'] ?? '';
+      bookingId = (test['Booking_id'] ?? '').toString();
       if (title.toString().contains("update")) {
         onResult("update");
       } else if (title.toString().contains("cancelled")) {
@@ -530,8 +555,6 @@ Future<void> generateImageNotication(
 
 Future<void> generateSimpleNotication(
     String title, String msg, String type, String id) async {
-  print("Showing simple notification: $title - $msg");
-
   var androidPlatformChannelSpecifics = AndroidNotificationDetails(
     'default_notification_channel',
     'High Importance Notifications',
@@ -577,7 +600,6 @@ registerToken() async {
     "user_id": curUserId,
     "device_id": fcmToken,
   };
-  print('Registering token: $data');
   Map response = await apiBaseHelper.postAPICall(
     Uri.parse(baseUrl + "update_Fcm_token_driver"),
     data,

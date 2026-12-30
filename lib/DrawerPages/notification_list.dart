@@ -27,9 +27,13 @@ class NotificationModel {
   NotificationModel.fromJson(Map<String, dynamic> json) {
     title = json['title'];
     message = json['message'];
-    bookingId = json['booking_id'];
+    bookingId = json['booking_id']?.toString();
     added_notify_date = json['added_notify_date'];
   }
+
+  bool get isRideRequest =>
+      (title ?? '').contains('Ride Request') &&
+      (int.tryParse(bookingId ?? '') ?? 0) > 0;
 
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = new Map<String, dynamic>();
@@ -47,6 +51,11 @@ class NotificationScreen extends StatefulWidget {
 }
 
 class _NotificationScreenState extends State<NotificationScreen> {
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -71,13 +80,9 @@ class _NotificationScreenState extends State<NotificationScreen> {
           "driver_id": curUserId,
         };
         var res = await http
-            .post(Uri.parse(baseUrl1 + "payment/noti_driver_list"), body: data);
-        print(Uri.parse(baseUrl1 + "payment/noti_driver_list"));
-        print(data);
-        print(res.body);
+            .post(Uri.parse(baseUrl1 + "payment/noti_driver_list"), body: data)
+            .timeout(Duration(seconds: timeOut));
         Map response = jsonDecode(res.body);
-        print(response);
-        print(response);
         bool status = true;
         String msg = response['message'];
         // UI.setSnackBar(msg, context);
@@ -92,27 +97,35 @@ class _NotificationScreenState extends State<NotificationScreen> {
             });
           }
         } else {}
-      } on TimeoutException catch (_) {
+      } catch (_) {
+        setState(() {
+          loading = false;
+        });
         UI.setSnackBar("Something Went Wrong", context);
       }
     } else {
+      setState(() {
+        loading = false;
+      });
       UI.setSnackBar("No Internet Connection", context);
     }
   }
 
   getTime(date) {
     String temp = "";
-    if (date != "" && date != null) {
-      int time =
-          DateTime.now().difference(DateTime.parse(date.toString())).inHours;
-      if (time > 0) {
-        return time.toString() + " hours ago";
-      } else {
-        time = DateTime.now()
-            .difference(DateTime.parse(date.toString()))
-            .inMinutes;
-        return time.toString() + " minutes ago";
+    final DateTime? parsed = DateTime.tryParse(date.toString());
+    if (parsed != null) {
+      final Duration diff = DateTime.now().difference(parsed);
+      if (diff.inDays > 0) {
+        return diff.inDays == 1 ? "1 day ago" : "${diff.inDays} days ago";
+      } else if (diff.inHours > 0) {
+        return diff.inHours == 1 ? "1 hour ago" : "${diff.inHours} hours ago";
+      } else if (diff.inMinutes > 0) {
+        return diff.inMinutes == 1
+            ? "1 minute ago"
+            : "${diff.inMinutes} minutes ago";
       }
+      return "Just now";
     }
     return temp;
   }
@@ -134,12 +147,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
       if (response['status']) {
         getNotification();
       } else {
+        UI.setSnackBar(response['message'].toString(), context);
         // UI.setSnackBar(response['message'], context);
       }
     } on TimeoutException catch (_) {
       UI.setSnackBar("Something Went Wrong", context);
       setState(() {
-        saveStatus = true;
+        saveStatus = false;
       });
     }
   }
@@ -212,13 +226,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
                                     boxDecoration(radius: 10, showShadow: true),
                                 margin: EdgeInsets.all(getWidth(10)),
                                 child: ListTile(
-                                  onTap: () {
-                                    // Navigator.pop(
-                                    //     context,
-                                    //     notificationList[index]
-                                    //         .bookingId
-                                    //         .toString());
-                                  },
+                                  // Only ride requests open something: the
+                                  // home page shows the request card.
+                                  onTap: notificationList[index].isRideRequest
+                                      ? () => Navigator.pop(context,
+                                          notificationList[index].bookingId)
+                                      : null,
                                   contentPadding: EdgeInsets.symmetric(
                                       horizontal: 20, vertical: 4),
                                   title: Text(
@@ -230,9 +243,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                                   subtitle: Padding(
                                     padding: EdgeInsets.symmetric(vertical: 10),
                                     child: Text(
-                                      getString1(notificationList[index]
-                                          .message
-                                          .toString()),
+                                      notificationList[index].message ?? '',
                                       style: theme.textTheme.bodySmall!,
                                     ),
                                   ),
@@ -249,7 +260,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                             child: text(
                                 getTranslated(context, "Nonitification")!,
                                 fontFamily: fontMedium,
-                                fontSize: 12.sp,
+                                fontSize: 14.sp,
                                 textColor: Colors.black),
                           )
                     : Center(

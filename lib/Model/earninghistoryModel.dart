@@ -33,6 +33,12 @@ class EarninghistoryData {
   String? pickupAddress;
   String? dropAddress;
   dynamic totalAmount; // Changed from int? to dynamic
+  num? commission;
+  num? commissionGst;
+  num? netAmount;
+
+  /// The ride did not store its deductions; the server estimated them.
+  bool estimated = false;
   Breakdown? breakdown;
   dynamic vehicle; // Changed from Null? to dynamic
   String? tripType;
@@ -60,8 +66,13 @@ class EarninghistoryData {
     breakdown = json['breakdown'] != null
         ? new Breakdown.fromJson(json['breakdown'])
         : null;
+    commission = num.tryParse('${json['commission']}');
+    commissionGst = num.tryParse('${json['commission_gst']}');
+    netAmount = num.tryParse('${json['net_amount']}');
+    estimated = json['deductions_estimated'] == true;
     vehicle = json['vehicle'];
-    tripType = json['trip_type'];
+    tripType =
+        json['trip_type']?.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
     bookingDate = json['booking_date'];
     bookingTime = json['booking_time'];
   }

@@ -1,27 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:device_info_plus/device_info_plus.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:pin_code_fields/pin_code_fields.dart';
-import 'package:pristine_andaman_driver/utils/ApiBaseHelper.dart';
-import 'package:pristine_andaman_driver/utils/common.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart';
 import 'package:pristine_andaman_driver/utils/new_utils/ui.dart';
 import 'package:sizer/sizer.dart';
 
+import '../../utils/ApiBaseHelper.dart';
 import '../../utils/Session.dart';
 import '../../utils/colors.dart';
+import '../../utils/test_otp.dart';
+import '../auth_widgets.dart';
 import 'signUp.dart';
 
 class SignupOtpScreen extends StatefulWidget {
   final String mobile;
-  String otp;
 
-  SignupOtpScreen({required this.mobile, required this.otp});
+  SignupOtpScreen({required this.mobile});
 
   @override
   State<SignupOtpScreen> createState() => _SignupOtpScreenState();
@@ -35,11 +32,10 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
   bool _resendLoading = false;
   bool isNetwork = false;
   bool _disposed = false;
-  var fcmToken;
 
-  void _startTimer() {
+  void _startTimer([int seconds = 60]) {
     _timer?.cancel();
-    _secondsRemaining = 60;
+    _secondsRemaining = seconds;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();
@@ -58,7 +54,6 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
   @override
   void initState() {
     super.initState();
-    getFCM();
     _startTimer();
   }
 
@@ -68,13 +63,6 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
     _timer?.cancel();
     _otpController.dispose();
     super.dispose();
-  }
-
-  getFCM() async {
-    final FirebaseMessaging firebaseMessaging = FirebaseMessaging.instance;
-    try {
-      fcmToken = await firebaseMessaging.getToken() ?? "";
-    } on FirebaseException {}
   }
 
   void verifyAndProceed() async {
@@ -87,24 +75,24 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
         UI.setSnackBar("No Internet Connection", context);
         return;
       }
-      DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-      AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-      if (!mounted) return;
-      Map data = {
-        "user_phone": widget.mobile,
-        "otp": widget.otp,
-        "device_id": androidInfo.id.toString(),
-        "fcm_id": fcmToken?.toString() ?? "",
-      };
-      ApiBaseHelper apiBase = ApiBaseHelper();
-      Map response = await apiBase.postAPICall(
-          Uri.parse(baseUrl + "verify_otp_driver"), data);
+      // The server checks the OTP and gives a token, which the signup needs.
+      final data = await ApiBaseHelper().postAPICall(
+          Uri.parse(
+              '${serverRoot}api/Authentication/api_driver_register_verify_otp'),
+          {'user_phone': widget.mobile, 'otp': _otpController.text});
       if (_disposed || !mounted) return;
       setState(() => loading = false);
-      // Proceed to SignUpScr regardless — new user won't have is_active set
+      if (data['status'] != true) {
+        _otpController.clear();
+        UI.setSnackBar(data['message'].toString(), context);
+        return;
+      }
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => SignUpScr(mobile: widget.mobile)),
+        MaterialPageRoute(
+            builder: (_) => SignUpScr(
+                mobile: widget.mobile,
+                signupToken: data['signup_token'].toString())),
         (route) => route.isFirst,
       );
     } catch (e) {
@@ -121,20 +109,20 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
       var request = http.MultipartRequest(
         'POST',
         Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/Authentication/api_driver_register_send_otp'),
+            '${serverRoot}api/Authentication/api_driver_register_send_otp'),
       );
       request.fields.addAll({'user_phone': widget.mobile});
-      final response = await request.send();
+      final response = await request.send().timeout(Duration(seconds: timeOut));
       final body = await response.stream.bytesToString();
-      final data = json.decode(body);
+      final data = TestOtp.read(json.decode(body));
       if (_disposed || !mounted) return;
       if (data['status'] == true) {
-        widget.otp = data['otp'].toString();
         _otpController.clear();
-        _startTimer();
+        _startTimer(data['resend_after'] is int ? data['resend_after'] : 60);
         setState(() {});
         UI.setSnackBar('OTP resent successfully', context, color: Colors.green);
       } else {
+        if (data['wait'] is int) setState(() => _startTimer(data['wait']));
         UI.setSnackBar(data['message'] ?? 'Failed to resend OTP', context);
       }
     } catch (e) {
@@ -195,7 +183,7 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
               // ),
               SizedBox(height: 1.h),
               Text(
-                'Enter the 4-digit OTP sent to your mobile number.',
+                'Enter the $otpLength-digit OTP sent to your mobile number.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 15.sp,
@@ -213,49 +201,31 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
                 ),
               ),
               SizedBox(height: 1.h),
-
-              // ── OTP display row ───────────────────────────────────────────
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'OTP : ',
-                    style: TextStyle(
-                      fontSize: 16.sp,
-                      color: const Color(0xFF5B5959),
-                    ),
-                  ),
-                  Text(
-                    widget.otp,
-                    style: TextStyle(
-                      fontSize: 16.sp,
-                      fontWeight: FontWeight.bold,
-                      color: MyColorName.primaryLite,
-                      letterSpacing: 6,
-                    ),
-                  ),
-                ],
-              ),
+              const TestOtpBox(),
               SizedBox(height: 2.5.h),
 
               // ── OTP PinCode ───────────────────────────────────────────────
               PinCodeTextField(
                 appContext: context,
-                length: 4,
+                length: otpLength,
                 keyboardType: TextInputType.number,
                 controller: _otpController,
+                // Disposed by this screen.
+                autoDisposeControllers: false,
                 cursorColor: MyColorName.primaryLite,
                 enableActiveFill: true,
                 animationType: AnimationType.fade,
                 validator: (value) {
-                  if ((value ?? '').length < 4) return "OTP length must be 4";
+                  if ((value ?? '').length < otpLength) {
+                    return "Enter $otpLength-digit OTP";
+                  }
                   return null;
                 },
                 pinTheme: PinTheme(
                   shape: PinCodeFieldShape.box,
                   borderRadius: BorderRadius.circular(12),
-                  fieldHeight: size.width * 0.14,
-                  fieldWidth: size.width * 0.14,
+                  fieldHeight: size.width * 0.12,
+                  fieldWidth: size.width * 0.12,
                   activeColor: MyColorName.primaryLite,
                   activeFillColor: Colors.white,
                   selectedColor: MyColorName.primaryLite,
@@ -278,12 +248,8 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
                 GestureDetector(
                   onTap: () {
                     if (_otpController.text.isEmpty ||
-                        _otpController.text.length != 4) {
+                        _otpController.text.length != otpLength) {
                       UI.setSnackBar("Please Enter Valid OTP", context);
-                      return;
-                    }
-                    if (_otpController.text != widget.otp) {
-                      UI.setSnackBar("Wrong OTP", context);
                       return;
                     }
                     verifyAndProceed();

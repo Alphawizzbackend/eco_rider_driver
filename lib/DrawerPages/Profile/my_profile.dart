@@ -53,6 +53,11 @@ class _MyProfilePageState extends State<MyProfilePage> {
   String msg = "";
   UserModel? model;
   @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  @override
   void initState() {
     super.initState();
     getProfile();
@@ -75,7 +80,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
         var data = response["data"];
         model = UserModel.fromJson(data);
         msg = response["notification"] != null ? response["notification"] : "";
-        print(data);
         name = data['user_name'] ?? '';
         mobile = data['phone'] ?? '';
         email = data['email'] ?? '';
@@ -89,7 +93,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
         }
         imagePath = response['image_path'].toString();
         image = data['user_image'] ?? '';
-        print("image valus is ${image}");
         drivingImage = data['driving_licence_photo'] ?? '';
         panCard = data['pan_card'] ?? '';
         adharCard = data['aadhar_card'] ?? '';
@@ -102,10 +105,9 @@ class _MyProfilePageState extends State<MyProfilePage> {
         bankName = data['bank_name'] ?? '';
         accountNumber = data['account_number'] ?? '';
         code = data['ifsc_code'] ?? '';
-        profileStatus = data['profile_status'] ?? '';
-        isActive = data['is_active'] ?? '';
-        reject = data['reject'] ?? '';
-        print("dta" + data['profile_status']);
+        profileStatus = data['profile_status']?.toString() ?? '';
+        isActive = data['is_active']?.toString() ?? '';
+        reject = data['reject']?.toString() ?? '';
         nameCon.text = name;
         emerNameCon.text = data['emergency_name'] ?? '';
         emerEmailCon.text = data['emergency_gmail'] ?? '';
@@ -121,16 +123,15 @@ class _MyProfilePageState extends State<MyProfilePage> {
         accountCon.text = accountNumber;
         carCon.text = brand;
         modelId = model2;
-        print("modelId$modelId");
         refer = data['referral_code'] ?? '';
       } else {
-        // setSnackbar(response['message'], context);
+        setSnackbar(response['message'].toString(), context);
       }
       getCab();
     } on TimeoutException catch (_) {
       setSnackbar("Something Went Wrong", context);
       setState(() {
-        saveStatus = true;
+        saveStatus = false;
       });
     }
   }
@@ -148,7 +149,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
       setState(() {
         startDate = picked;
         dobCon.text = DateFormat("yyyy-MM-dd").format(startDate);
-        checkChange(model!.dob!, dobCon.text, 4);
+        checkChange(model?.dob ?? '', dobCon.text, 4);
       });
     }
   }
@@ -188,7 +189,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                           genderCon.text = gender[index];
                         });
                         Navigator.pop(context);
-                        checkChange(model!.gender!, genderCon.text, 3);
+                        checkChange(model?.gender ?? '', genderCon.text, 3);
                       },
                       child: Container(
                         color: genderCon.text == gender[index]
@@ -197,7 +198,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                         padding: EdgeInsets.all(getWidth(10)),
                         child: text(gender[index].toString(),
                             textColor: MyColorName.colorTextPrimary,
-                            fontSize: 10.sp,
+                            fontSize: 15.sp,
                             fontFamily: fontMedium),
                       ),
                     );
@@ -269,39 +270,44 @@ class _MyProfilePageState extends State<MyProfilePage> {
                           borderRadius: BorderRadius.circular(10),
                           child: _image == null
                               ? image == null || image.isEmpty
-                              ? DottedBorder(
-                            color: Colors.green,
-                            // Dotted border color
-                            strokeWidth: 2,
-                            dashPattern: [8, 4],
-                            // Dotted pattern
-                            borderType: BorderType.RRect,
-                            radius: const Radius.circular(8),
-                            child: Container(
-                              height: 100,
-                              color: Colors.green.shade50,
-                              alignment: Alignment.center,
-                              child: Text(
-                                "Upload profile pic",
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    fontSize: 18,
-                                    color: Colors.green),
-                              ),
-                            ),
-                          )
-                              : Image.network(
-                            "${imagePath}${image}",
-                            height: 100,
-                            width: 100,
-                            fit: BoxFit.fill,
-                            colorBlendMode: profileStatus == "0"
-                                ? BlendMode.hardLight
-                                : BlendMode.color,
-                            color: profileStatus == "0"
-                                ? Colors.white.withOpacity(0.4)
-                                : Colors.transparent,
-                          )
+                                  ? DottedBorder(
+                                      color: Colors.green,
+                                      // Dotted border color
+                                      strokeWidth: 2,
+                                      dashPattern: [8, 4],
+                                      // Dotted pattern
+                                      borderType: BorderType.RRect,
+                                      radius: const Radius.circular(8),
+                                      child: Container(
+                                        height: 100,
+                                        color: Colors.green.shade50,
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          "Upload profile pic",
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                              fontSize: 18,
+                                              color: Colors.green),
+                                        ),
+                                      ),
+                                    )
+                                  : Image.network(
+                                      "${imagePath}${image}",
+                                      height: 100,
+                                      width: 100,
+                                      fit: BoxFit.fill,
+                                      errorBuilder:
+                                          (context, error, stackTrace) => Icon(
+                                              Icons.person,
+                                              size: 60,
+                                              color: Colors.grey),
+                                      colorBlendMode: profileStatus == "0"
+                                          ? BlendMode.hardLight
+                                          : BlendMode.color,
+                                      color: profileStatus == "0"
+                                          ? Colors.white.withOpacity(0.4)
+                                          : Colors.transparent,
+                                    )
                               : Image.file(
                             _image!,
                             height: 100,
@@ -320,7 +326,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                             label: getTranslated(context, "ENTER_PHONE")!,
                             controller: mobileCon,
                             onChanged: (val) {
-                              checkChange(model!.phone!, val, 9);
+                              checkChange(model?.phone ?? '', val, 9);
                             },
                             //initialValue: mobile,
                             //readOnly: true,
@@ -329,7 +335,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                             label: getTranslated(context, Strings.FULL_NAME),
                             controller: nameCon,
                             onChanged: (val) {
-                              checkChange(model!.userName!, val, 1);
+                              checkChange(model?.userName ?? '', val, 1);
                             },
                             keyboardType: TextInputType.name,
                           ),
@@ -338,7 +344,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                 "${getTranslated(context, Strings.EMAIL_ADD)} (optional)",
                             controller: emailCon,
                             onChanged: (val) {
-                              checkChange(model!.email!, val, 2);
+                              checkChange(model?.email ?? '', val, 2);
                             },
                             keyboardType: TextInputType.emailAddress,
                           ),
@@ -878,9 +884,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
               ),
             )
           : Center(
-              child: CircularProgressIndicator(
-                color: Colors.white,
-              ),
+              child: CircularProgressIndicator(),
             ),
       bottomNavigationBar: !loading
           ? Container(
@@ -986,13 +990,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                                 'Please Enter Valid Email',
                                                 'Please Enter Valid Email')
                                             .toString(),
-                                        context);
-                                    return;
-                                  }
-                                  if (vehicleCon.text == "" ||
-                                      vehicleCon.text.length != 10) {
-                                    setSnackbar(
-                                        "Please Enter Valid Vehicle Number",
                                         context);
                                     return;
                                   }
@@ -1128,22 +1125,25 @@ class _MyProfilePageState extends State<MyProfilePage> {
         }*/
         print("request: " + request.toString());
         var res = await request.send();
-        print("This is response:" + res.toString());
         setState(() {
           loading = false;
         });
-        print(res.statusCode);
         if (res.statusCode == 200) {
           final respStr = await res.stream.bytesToString();
-          print(respStr.toString());
           Map data = jsonDecode(respStr.toString());
 
           if (data['status']) {
             //  Map info = data['data'];
             setSnackbar(data['message'].toString(), context);
             await App.init();
+            Common.logoutApi();
             App.localStorage.clear();
-            Navigator.pop(context);
+            if (!mounted) return;
+            // This page is the only one open after login.
+            Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (context) => LoginPage()),
+                (route) => false);
             //Common().toast("Logout");
             // Navigator.pushAndRemoveUntil(
             //     context,
@@ -1166,17 +1166,19 @@ class _MyProfilePageState extends State<MyProfilePage> {
           } else {
             setSnackbar(data['message'].toString(), context);
           }
+        } else {
+          setSnackbar("Something Went Wrong", context);
         }
-      } on TimeoutException catch (_) {
+      } catch (_) {
         setSnackbar("Something Went Wrong", context);
         setState(() {
-          loading = true;
+          loading = false;
         });
       }
     } else {
       setSnackbar("No Internet Connection", context);
       setState(() {
-        loading = true;
+        loading = false;
       });
     }
   }
@@ -1222,7 +1224,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                         padding: EdgeInsets.all(getWidth(10)),
                         child: text(cabList[index].car_type.toString(),
                             textColor: MyColorName.colorTextPrimary,
-                            fontSize: 10.sp,
+                            fontSize: 15.sp,
                             fontFamily: fontMedium),
                       ),
                     );
@@ -1274,7 +1276,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                           padding: EdgeInsets.all(getWidth(10)),
                           child: text(modelList[index].car_model.toString(),
                               textColor: MyColorName.colorTextPrimary,
-                              fontSize: 10.sp,
+                              fontSize: 15.sp,
                               fontFamily: fontMedium),
                         ),
                       );
@@ -1474,7 +1476,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
       try {
         var res = await http.get(Uri.parse(baseUrl + "get_cabs"));
         Map response = jsonDecode(res.body);
-        print(response);
         bool status = true;
         String msg = response['message'];
         setState(() {
@@ -1510,9 +1511,11 @@ class _MyProfilePageState extends State<MyProfilePage> {
               } else {
                 int i = cabList
                     .indexWhere((element) => element.car_type == carCon.text);
-                cabId = cabList[i].id;
-                cabName = cabList[i].car_type;
-                carCon.text = cabList[i].car_type;
+                if (i != -1) {
+                  cabId = cabList[i].id;
+                  cabName = cabList[i].car_type;
+                  carCon.text = cabList[i].car_type;
+                }
               }
             });
           }
@@ -1544,8 +1547,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
         };
         Map response =
             await apiBase.postAPICall(Uri.parse(baseUrl + "get_model"), data);
-        print(response);
-        print(response);
         bool status = true;
         String msg = response['message'];
         setState(() {

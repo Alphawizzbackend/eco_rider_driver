@@ -35,8 +35,12 @@ bool notificationStatus = true;
 int notificationId = 1;
 final String packageName = 'com.driver.eco_rider_driver';
 const String languageCode = 'languageCode';
-final String baseUrl =
-    'https://developmentalphawizz.com/eco_rider/api/driver/Authentication/';
+
+/// Server root (with trailing slash). For a local build pass
+/// --dart-define=SERVER_ROOT=http://localhost:8001/
+const String serverRoot = String.fromEnvironment('SERVER_ROOT',
+    defaultValue: 'https://developmentalphawizz.com/eco_rider/');
+const String baseUrl = '${serverRoot}api/driver/Authentication/';
 final String playUrl =
     "https://play.google.com/store/apps/details?id=$packageName";
 String? curUserId;
@@ -85,11 +89,9 @@ String gender1 = "", dob = "";
 String profileStatus = "";
 String isActive = '';
 String reject = '';
-String razorPayKey = "rzp_test_LCkZbZ1I6bhewi";
-String razorPaySecret = "YIg6iOU6AJRFeJDc0APQznVb";
-final String baseUrl1 =
-    'https://developmentalphawizz.com/eco_rider/api/driver/';
-final String imgUrl = 'https://developmentalphawizz.com/eco_rider/';
+String isVerified = '';
+const String baseUrl1 = '${serverRoot}api/driver/';
+const String imgUrl = serverRoot;
 
 double getHeight(double height) {
   double tempHeight = 0.0;

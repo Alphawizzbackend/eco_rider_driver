@@ -41,7 +41,7 @@ class LoginNavigator extends StatelessWidget {
               builder = (BuildContext _) => RegisterPage("");
               break;
             case LoginRoutes.verification:
-              builder = (BuildContext _) => VerificationPage("","");
+              builder = (BuildContext _) => VerificationPage("");
               break;
             case LoginRoutes.bankDetails:
               builder = (BuildContext _) => BankDetailsPage( /*{

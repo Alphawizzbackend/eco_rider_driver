@@ -40,6 +40,41 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// Release builds need the original Play Store upload keystore, described in
+// android/key.properties. Without it they stop here. Do not use the debug key
+// or a newly created key instead: Google Play rejects both.
+def releaseSigningProblem = {
+    if (!keystorePropertiesFile.exists()) {
+        return 'android/key.properties is missing'
+    }
+    def empty = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].findAll {
+        !keystoreProperties.getProperty(it, '').trim()
+    }
+    if (empty) {
+        return "android/key.properties has no value for ${empty.join(', ')}"
+    }
+    def store = file(keystoreProperties.getProperty('storeFile'))
+    if (!store.isFile()) {
+        return 'the keystore file named in android/key.properties does not exist'
+    }
+    if (store.name.equalsIgnoreCase('debug.keystore') ||
+            keystoreProperties.getProperty('keyAlias').equalsIgnoreCase('androiddebugkey')) {
+        return 'android/key.properties points to the debug key'
+    }
+    return null
+}
+gradle.taskGraph.whenReady { graph ->
+    def releaseTasks = ['assembleRelease', 'bundleRelease', 'packageRelease',
+                        'packageReleaseBundle', 'signReleaseBundle', 'validateSigningRelease']
+    if (graph.allTasks.any { it.project == project && it.name in releaseTasks }) {
+        def problem = releaseSigningProblem()
+        if (problem != null) {
+            throw new GradleException("Release signing is blocked: ${problem}. " +
+                    'The original Play Store upload keystore is required.')
+        }
+    }
+}
+
 android {
     namespace "com.driver.eco_rider_driver"
     compileSdkVersion 36
@@ -57,7 +92,7 @@ android {
     defaultConfig {
         applicationId "com.driver.eco_rider_driver"
         minSdkVersion 24
-        targetSdkVersion 35
+        targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -84,7 +119,7 @@ android {
         release {
             minifyEnabled false
             shrinkResources false
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             ndk {
                 abiFilters 'arm64-v8a', 'armeabi-v7a'
             }

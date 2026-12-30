@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer';
 import 'dart:io';
 
 import 'package:http/http.dart';
 
 import 'constant.dart';
+import 'test_otp.dart';
 
 String token =
     """eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE2NDQzMjQ4NzQsImlzcyI6ImVLYXJ0IiwiZXhwIjoxNjQ0MzI2Njc0LCJzdWIiOiJlS2FydCBBdXRoZW50aWNhdGlvbiJ9.nTlLPjNNJIQJaoCw8CSJKbC51AM-Qgm2mnlZAy1Dozc""";
@@ -25,27 +25,40 @@ class ApiException implements Exception {
 }
 
 class ApiBaseHelper {
+  /// When no usable answer came from the server the map also holds
+  /// "network_error": true, so callers can tell it from a server refusal.
   Future<dynamic> postAPICall(Uri url, var param) async {
     var responseJson;
     try {
-      print("API : $url \n parameter : $param   \n ");
-      final response = await post(url, body: param, headers: {
+      // A null value would make the http package throw.
+      final body = param is Map
+          ? {
+              for (final e in param.entries)
+                if (e.value != null) e.key.toString(): e.value.toString()
+            }
+          : param;
+      final response = await post(url, body: body, headers: {
         'Accept': 'application/json',
       }).timeout(Duration(seconds: timeOut));
-      print(
-          "API : $url \n parameter : $param   \n response:  ${response.body.toString()}yuj ");
       responseJson = _response(response);
     } on SocketException {
-      return {"status": false, "message": "No Internet Connection"};
-      throw FetchDataException('getTranslated(context, "NO_INTERNET")!');
+      return {
+        "status": false,
+        "network_error": true,
+        "message": "No Internet Connection"
+      };
     } on TimeoutException {
       return {
         "status": false,
+        "network_error": true,
         "message": "Something went wrong, try again later"
       };
-      throw FetchDataException('Something went wrong, try again later');
     } on Exception {
-      return {"status": false, "message": "Something went wrong"};
+      return {
+        "status": false,
+        "network_error": true,
+        "message": "Something went wrong"
+      };
     }
     return responseJson;
   }
@@ -53,8 +66,6 @@ class ApiBaseHelper {
   Future<dynamic> postMultipartAPICall(Uri url, Map<String, String> fields,
       List<Map<String, dynamic>> files) async {
     var responseJson;
-    log('${url}');
-    log('${fields}');
 
     try {
       var request = MultipartRequest('POST', url);
@@ -72,15 +83,14 @@ class ApiBaseHelper {
       var response = await request.send().timeout(Duration(seconds: 50));
       // Read the response
       var responseString = await response.stream.bytesToString();
-      log(responseString);
 
       responseJson = _response(Response(responseString, response.statusCode));
     } on SocketException catch (e) {
       throw ApiException('No Internet connection');
     } on TimeoutException {
       throw ApiException('Something went wrong, Server not Responding');
-    } on Exception catch (e) {
-      throw ApiException('Something Went wrong with ${e.toString()}');
+    } on Exception {
+      throw ApiException('Something went wrong');
     }
 
     return responseJson;
@@ -91,16 +101,19 @@ class ApiBaseHelper {
   ) async {
     var responseJson;
     try {
-      print("API : $url \n    ");
       final response = await get(url, headers: {
         'Accept': 'application/json',
       }).timeout(Duration(seconds: timeOut));
-      print("API : $url    \n response:  ${response.body.toString()}yuj ");
       responseJson = _response(response);
     } on SocketException {
-      throw FetchDataException('getTranslated(context, "NO_INTERNET")!');
+      return {"status": false, "message": "No Internet Connection"};
     } on TimeoutException {
-      throw FetchDataException('Something went wrong, try again later');
+      return {
+        "status": false,
+        "message": "Something went wrong, try again later"
+      };
+    } on Exception {
+      return {"status": false, "message": "Something went wrong"};
     }
     return responseJson;
   }
@@ -108,8 +121,7 @@ class ApiBaseHelper {
   dynamic _response(Response response) {
     switch (response.statusCode) {
       case 200:
-        var responseJson = json.decode(response.body.toString());
-        return responseJson;
+        return TestOtp.read(json.decode(response.body.toString()));
       case 400:
         var responseJson = json.decode(response.body.toString());
         return responseJson;

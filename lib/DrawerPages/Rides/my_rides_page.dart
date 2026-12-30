@@ -29,7 +29,16 @@ class _MyRidesPageState extends State<MyRidesPage> {
   bool loading = true;
   List<MyRideModel> rideList = [];
 
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  int _request = 0;
+
   getRides(type) async {
+    // Only the answer for the last selected tab may be shown.
+    final request = ++_request;
     try {
       setState(() {
         loading = true;
@@ -38,16 +47,14 @@ class _MyRidesPageState extends State<MyRidesPage> {
         "driver_id": curUserId,
         "type": type,
       };
-      print('PrintData:_____${params}______');
-      print("GET ALL COMPLETE ========= $params");
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "Payment/get_all_complete"), params);
+      if (request != _request) return;
       setState(() {
         loading = false;
         rideList.clear();
       });
-      if (response['status']) {
-        print(response['data']);
+      if (response['status'] == true) {
         for (var v in response['data']) {
           setState(() {
             selectedFil = "All";
@@ -58,10 +65,16 @@ class _MyRidesPageState extends State<MyRidesPage> {
         setState(() {
           selectedFil = "All";
         });
-        // setSnackbar(response['message'], context);
+        if (response['network_error'] == true) {
+          setSnackbar(response['message'].toString(), context);
+        }
       }
-    } on TimeoutException catch (_) {
+    } catch (_) {
+      if (request != _request) return;
       setSnackbar("Something Went Wrong", context);
+      setState(() {
+        loading = false;
+      });
     }
   }
 
@@ -81,7 +94,7 @@ class _MyRidesPageState extends State<MyRidesPage> {
     // }
   }
 
-  Future<bool> onWill() {
+  Future<bool> onWill() async {
     Navigator.pop(context, true);
     /* Navigator.popUntil(
       context,
@@ -92,7 +105,7 @@ class _MyRidesPageState extends State<MyRidesPage> {
         MaterialPageRoute(builder: (context) => SearchLocationPage()),
         (route) => false);*/
 
-    return Future.value();
+    return false;
   }
 
   int selected = 1;
@@ -118,7 +131,7 @@ class _MyRidesPageState extends State<MyRidesPage> {
           backgroundColor: MyColorName.primaryLite,
           centerTitle: true,
           title: Text(
-            "My Ride",
+            "My Rides",
             style: theme.textTheme.headlineSmall!
                 .copyWith(color: Colors.white, fontSize: 18.sp),
           ),
@@ -304,7 +317,7 @@ class _MyRidesPageState extends State<MyRidesPage> {
                               fontSize: 16.sp,
                               textColor: selected == 3
                                   ? Colors.white
-                                  : Color(0xff37778A),
+                                  : MyColorName.primaryLite,
                             ),
                           ),
                         ),
@@ -339,7 +352,7 @@ class _MyRidesPageState extends State<MyRidesPage> {
                               fontSize: 16.sp,
                               textColor: selected == 4
                                   ? Colors.white
-                                  : Color(0xff37778A),
+                                  : MyColorName.primaryLite,
                             ),
                           ),
                         ),
@@ -617,8 +630,6 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                                 rideList[index].bookingId ??
                                                     ''),
                                           ));
-                                      print(
-                                          "Pickup date is the same as the current date.");
                                       // }else{
                                       //   var result = await     Navigator.push(
                                       //       context,
@@ -628,7 +639,6 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                       //         // RideInfoPage(rideList[index], check: rideList[index].acceptReject != "3" ? null : "yes",)
                                       //       ));
                                       // }
-                                      print('klkllkll111');
                                       // Navigator.pushReplacement(context, MaterialPageRoute(builder: (context)=> OfflinePage(rideList[index].bookingId ?? '')));
                                     } else {
                                       var result = await Navigator.push(
@@ -761,7 +771,7 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                                                   const EdgeInsets
                                                                       .all(4.0),
                                                               child: Text(
-                                                                '${rideList[index].vehicleModel}',
+                                                                '${rideList[index].vehicleModel ?? ''}',
                                                                 maxLines: 1,
                                                                 overflow: TextOverflow.ellipsis,
                                                                 style: TextStyle(
@@ -778,7 +788,11 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                                                       .status ==
                                                                   "complete"
                                                               ? Text(
-                                                                  "Completed",
+                                                                  rideList[index]
+                                                                              .acceptReject ==
+                                                                          "3"
+                                                                      ? "Completed"
+                                                                      : "Under review",
                                                                   style: theme
                                                                       .textTheme
                                                                       .titleMedium!
@@ -804,7 +818,7 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                                                               14),
                                                                     )
                                                                   : Text(
-                                                                      "cancelled",
+                                                                      "Cancelled",
                                                                       style: theme.textTheme.titleMedium!.copyWith(
                                                                           color: Colors
                                                                               .red,
@@ -902,18 +916,14 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                                                           fontSize:
                                                                               14),
                                                                 ),
-                                                          (rideList[index].extraTime !=
-                                                                      null &&
-                                                                  rideList[index]
-                                                                          .extraTime !=
-                                                                      0 &&
-                                                                  rideList[
-                                                                          index]
-                                                                      .extraTime
-                                                                      .toString()
-                                                                      .isNotEmpty)
+                                                          ((double.tryParse(rideList[
+                                                                              index]
+                                                                          .extraTime
+                                                                          .toString()) ??
+                                                                      0) >
+                                                                  0)
                                                               ? Text(
-                                                                  'Overtime - ${rideList[index].extraTime} hour',
+                                                                  'Overtime - ${rideList[index].extraTime} min',
                                                                   style: theme
                                                                       .textTheme
                                                                       .bodySmall!
@@ -1186,7 +1196,10 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                                       color: Colors.grey),
                                                 ),
                                                 Text(
-                                                    '${rideList[index].pickupAddress}'),
+                                                    '${rideList[index].pickupAddress ?? ''}',
+                                                    maxLines: 3,
+                                                    overflow:
+                                                        TextOverflow.ellipsis),
                                               ],
                                             ),
                                           ),
@@ -1206,7 +1219,10 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                                       color: Colors.grey),
                                                 ),
                                                 Text(
-                                                    '${rideList[index].dropAddress}'),
+                                                    '${rideList[index].dropAddress ?? ''}',
+                                                    maxLines: 3,
+                                                    overflow:
+                                                        TextOverflow.ellipsis),
                                               ],
                                             ),
                                           ),

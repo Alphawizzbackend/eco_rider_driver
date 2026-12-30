@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../Api/CustomeButton.dart';
 import '../../utils/colors.dart';
+import '../../utils/places_service.dart';
 import 'bankdetails.dart';
+import 'signup_draft.dart';
 
 class AddressSignUpScreen extends StatefulWidget {
   String? name;
   String? email;
+  String? password;
+  String? signupToken;
   String? mobile;
   String? contact;
   String? emergencycontact;
@@ -22,14 +28,17 @@ class AddressSignUpScreen extends StatefulWidget {
   String? licenseBackImage;
   String? dob;
   String? edob;
-  String? password;
   String? alcohal;
+  String? licenseNo;
+  final SignupDraft draft;
 
   AddressSignUpScreen(
       {Key,
       key,
       this.name,
       this.email,
+      this.password,
+      this.signupToken,
       this.mobile,
       this.contact,
       this.emergencycontact,
@@ -46,7 +55,8 @@ class AddressSignUpScreen extends StatefulWidget {
       this.profileimage,
       this.policeimage,
       this.alcohal,
-      this.password});
+      this.licenseNo,
+      required this.draft});
 
   @override
   State<AddressSignUpScreen> createState() => _AddressSignUpScreenState();
@@ -55,13 +65,208 @@ class AddressSignUpScreen extends StatefulWidget {
 class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
   bool isLoading = false;
   final _formKey = GlobalKey<FormState>();
-  TextEditingController statecontroller = TextEditingController();
-  TextEditingController pincodecontroller = TextEditingController();
-  TextEditingController citicontroller = TextEditingController();
-  TextEditingController addresscontroller = TextEditingController();
-  TextEditingController regioncontroller = TextEditingController();
+  bool _checked = false;
+  late final statecontroller = widget.draft.state;
+  late final pincodecontroller = widget.draft.pincode;
+  late final citicontroller = widget.draft.city;
+  late final addresscontroller = widget.draft.address;
+  late final regioncontroller = widget.draft.region;
   var lat;
   var lang;
+
+  // ── Address search ─────────────────────────────────────────────────────────
+  final _places = PlacesService();
+  final _searchKey = GlobalKey();
+  late final _searchC = widget.draft.searchAddress;
+  String _sessionToken = PlacesService.newSessionToken();
+  Timer? _searchTimer;
+  int _searchId = 0; // a reply with an older id is out of date
+  bool _searching = false;
+  String? _searchMessage;
+  List<PlaceSuggestion> _suggestions = [];
+
+  static const _searchFailed =
+      'Address search is not available now. Please enter the address below.';
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    _places.close();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String text) {
+    _searchTimer?.cancel();
+    final input = text.trim();
+    final id = ++_searchId;
+    setState(() {
+      _searchMessage = null;
+      _searching = false;
+      if (input.length < 3) _suggestions = [];
+    });
+    if (input.length < 3) return;
+    _searchTimer =
+        Timer(const Duration(milliseconds: 400), () => _search(input, id));
+  }
+
+  Future<void> _search(String input, int id) async {
+    setState(() => _searching = true);
+    List<PlaceSuggestion> found = [];
+    String? message;
+    try {
+      found = await _places.search(input, _sessionToken);
+      if (found.isEmpty)
+        message = 'No matching address. Please enter the address below.';
+    } catch (_) {
+      message = _searchFailed;
+    }
+    if (!mounted || id != _searchId) return;
+    setState(() {
+      _searching = false;
+      _suggestions = found;
+      _searchMessage = message;
+    });
+    _showSearchAtTop();
+  }
+
+  Future<void> _selectSuggestion(PlaceSuggestion suggestion) async {
+    closeKeyboard();
+    final id = ++_searchId;
+    final token = _sessionToken;
+    _sessionToken = PlacesService.newSessionToken();
+    setState(() {
+      _searchC.text = suggestion.fullText;
+      _suggestions = [];
+      _searching = true;
+    });
+    PlaceAddress? found;
+    try {
+      found = await _places.details(suggestion.placeId, token);
+    } catch (_) {}
+    if (!mounted || id != _searchId) return;
+    setState(() {
+      _searching = false;
+      if (found == null) {
+        _searchMessage = _searchFailed;
+        return;
+      }
+      widget.draft
+        ..autoFill(addresscontroller, found.fullAddress)
+        ..autoFill(statecontroller, found.state)
+        ..autoFill(citicontroller, found.city)
+        ..autoFill(pincodecontroller, found.pincode)
+        ..autoFill(regioncontroller, found.district);
+    });
+  }
+
+  void _clearSearch() {
+    _searchC.clear();
+    _onSearchChanged('');
+  }
+
+  /// Keeps the search field at the top so the keyboard leaves room for the
+  /// suggestions under it.
+  void _showSearchAtTop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final search = _searchKey.currentContext;
+      if (search != null)
+        Scrollable.ensureVisible(search,
+            duration: const Duration(milliseconds: 200));
+    });
+  }
+
+  Widget _addressSearch() {
+    return Column(
+      key: _searchKey,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _searchC,
+          onChanged: _onSearchChanged,
+          textInputAction: TextInputAction.search,
+          decoration: _dec('Search Address', Icons.search, req: false).copyWith(
+            suffixIcon: _searching
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: MyColorName.primaryLite),
+                    ),
+                  )
+                : _searchC.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close, size: 20),
+                        onPressed: _clearSearch,
+                      ),
+          ),
+        ),
+        if (_searchMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 16, top: 6),
+            child: Text(_searchMessage!,
+                style: const TextStyle(fontSize: 12, color: Color(0xFF5B5959))),
+          ),
+        if (_suggestions.isNotEmpty)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 4),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE0E0E0), width: 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final suggestion in _suggestions)
+                  InkWell(
+                    onTap: () => _selectSuggestion(suggestion),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 9),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.place_outlined,
+                              color: MyColorName.primaryLite, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(suggestion.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13)),
+                                if (suggestion.subtitle.isNotEmpty)
+                                  Text(suggestion.subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF9E9E9E))),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                // Google asks for this where suggestions are shown without a map.
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(14, 4, 14, 8),
+                  child: Text('Powered by Google',
+                      style: TextStyle(fontSize: 11, color: Color(0xFF5B5959))),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
   // ── Themed input decoration helper ─────────────────────────────────────────
   InputDecoration _dec(String label, IconData icon, {bool req = true}) {
@@ -81,6 +286,7 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
       filled: true,
       fillColor: Colors.white,
       counterText: '',
+      errorMaxLines: 3,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -156,6 +362,9 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
     return Scaffold(
       body: Form(
         key: _formKey,
+        // After a failed check, each error goes away as soon as it is fixed.
+        autovalidateMode:
+            _checked ? AutovalidateMode.always : AutovalidateMode.disabled,
         child: Stack(
           children: [
             customAuthDegine(context, "assets/sign up.png"),
@@ -187,6 +396,10 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                     ),
                     const SizedBox(height: 16),
 
+                    // ── Search Address (optional) ─────────────────────────
+                    _addressSearch(),
+                    const SizedBox(height: 8),
+
                     // ── Current Address ───────────────────────────────────
                     TextFormField(
                       controller: addresscontroller,
@@ -195,10 +408,8 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                       validator: (value) {
                         if (value == null || value.trim().isEmpty)
                           return 'Please Enter Current Address';
-                        if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(value.trim()))
-                          return 'Current Address must contain only letters';
                         if (value.trim().length < 3)
-                          return 'Current Address name must be at least 3 characters';
+                          return 'Current Address must be at least 3 characters';
                         return null;
                       },
                     ),
@@ -271,7 +482,9 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                     // ── Next button ───────────────────────────────────────
                     InkWell(
                       onTap: () {
-                        if (_formKey.currentState!.validate()) {
+                        closeKeyboard();
+                        setState(() => _checked = true);
+                        if (validateSignupForm(_formKey)) {
                           setState(() => isLoading = true);
                           Navigator.push(
                               context,
@@ -279,6 +492,8 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                                 builder: (context) => BankDetailsScr(
                                   name: widget.name.toString(),
                                   email: widget.email.toString(),
+                                  password: widget.password,
+                                  signupToken: widget.signupToken,
                                   mobile: widget.mobile.toString(),
                                   contact: widget.contact.toString(),
                                   emergencycontact:
@@ -290,12 +505,11 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                                   gender: widget.gender.toString(),
                                   experience: widget.experience.toString(),
                                   adharf: widget.adharf.toString(),
-                                  adharb: widget.adharf.toString(),
+                                  adharb: widget.adharb.toString(),
                                   licenseFrontImage:
                                       widget.licenseFrontImage.toString(),
                                   profileimage: widget.profileimage.toString(),
                                   policeimage: widget.policeimage.toString(),
-                                  password: widget.password.toString(),
                                   alcohal: widget.alcohal.toString(),
                                   address: addresscontroller.text.toString(),
                                   state: statecontroller.text.toString(),
@@ -305,6 +519,8 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                                   licenseBackImage: widget.licenseBackImage,
                                   dob: widget.dob,
                                   edob: widget.edob,
+                                  licenseNo: widget.licenseNo,
+                                  draft: widget.draft,
                                 ),
                               ));
                           setState(() => isLoading = false);
@@ -332,6 +548,7 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                 ),
               ),
             ),
+            const SignupBackButton(),
           ],
         ),
       ),

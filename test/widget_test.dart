@@ -1,31 +1,27 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility that Flutter provides. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
-import 'package:pristine_andaman_driver/utils/new_utils/ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:pristine_andaman_driver/Auth/Login/UI/LoginScreen.dart';
 import 'package:pristine_andaman_driver/main.dart';
+import 'package:pristine_andaman_driver/DrawerPages/Settings/language_cubit.dart';
+import 'package:pristine_andaman_driver/DrawerPages/Settings/theme_cubit.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(WhyTaxiDriver());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  testWidgets('the app opens and shows the login page', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MultiBlocProvider(providers: [
+      BlocProvider(create: (context) => LanguageCubit('en')),
+      BlocProvider(create: (context) => ThemeCubit(false)),
+    ], child: WhyTaxiDriver()));
     await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.byType(MaterialApp), findsOneWidget);
+    // The start page waits, then a visitor without a login gets the login page
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 }

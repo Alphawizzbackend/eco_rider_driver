@@ -1590,7 +1590,7 @@ class _RegistrationUIState extends State<RegistrationUI> {
               Map info = data['data'];
               UI.setSnackBar(data['message'].toString(), context);
               navigateScreen(
-                  context, VerificationPage(info['phone'], info['otp']));
+                  context, VerificationPage(info['phone']));
             } else {
               UI.setSnackBar(data['message'].toString(), context);
             }

@@ -138,6 +138,7 @@ class UI {
       double bottom = 50.0,
       String title = "",
       Color color = MyColorName.primaryLite}) {
+    if (!context1.mounted) return;
     // Remove any existing toast before showing a new one
     try {
       _activeSnackBar?.remove();
@@ -159,8 +160,10 @@ class UI {
           alignment: Alignment.bottomCenter,
           child: SlideToast(
             onRemove: () {
+              // Already removed when a newer toast replaced this one.
+              if (_activeSnackBar != overlayEntry) return;
               overlayEntry?.remove();
-              if (_activeSnackBar == overlayEntry) _activeSnackBar = null;
+              _activeSnackBar = null;
             },
             title: title,
             message: msg,

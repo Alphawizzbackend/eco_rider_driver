@@ -1,47 +1,93 @@
-import 'dart:async';
-
-import 'package:device_info_plus/device_info_plus.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-import 'package:pristine_andaman_driver/Auth/Registration/signUp.dart';
+import 'package:flutter/services.dart';
+import 'package:pristine_andaman_driver/Auth/ForgotPassword/forgot_password_screen.dart';
 import 'package:pristine_andaman_driver/Auth/Registration/signup_phone_screen.dart';
+import 'package:pristine_andaman_driver/Auth/auth_widgets.dart';
 import 'package:pristine_andaman_driver/DrawerPages/Profile/my_profile.dart';
 
-import '../../../Api/CustomeButton.dart';
 import '../../../utils/ApiBaseHelper.dart';
-import '../../../utils/Session.dart';
+import '../../../utils/Session.dart' hide validateEmail;
+import '../../../utils/auth_session.dart';
 import '../../../utils/colors.dart';
 import '../../../utils/common.dart';
 import '../../../utils/constant.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import '../../../utils/new_utils/ui.dart';
 import '../../Verification/UI/verification_page.dart';
 
+/// Login with mobile number and OTP, or with email and password.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({Key, key});
+  /// Why the driver has to log in again, for example an expired session.
+  final String? notice;
+
+  const LoginScreen({Key? key, this.notice}) : super(key: key);
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final _mobileKey = GlobalKey<FormState>();
+  final _emailKey = GlobalKey<FormState>();
+  final mobilecontroller = TextEditingController();
+  final emailC = TextEditingController();
+  final passwordC = TextEditingController();
+  final ApiBaseHelper apiBase = ApiBaseHelper();
+
   bool _hasInternet = true;
+  bool _byEmail = false;
+  bool isLoading = false;
+  late String? _error = widget.notice;
+
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
+  @override
+  void dispose() {
+    mobilecontroller.dispose();
+    emailC.dispose();
+    passwordC.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
     changePage();
-    getFCM();
     _checkConnectivity();
   }
 
   Future<void> _checkConnectivity() async {
     final result = await isNetworkAvailable();
-    if (mounted) {
-      setState(() {
-        _hasInternet = result;
-      });
+    setState(() => _hasInternet = result);
+  }
+
+  /// Opens the app directly when this phone is still logged in.
+  changePage() async {
+    await App.init();
+    await AuthSession.load();
+    if (!mounted) return;
+
+    final userId = App.localStorage.getString("userId");
+    final profileId = App.localStorage.getString("userProfileId");
+    if (userId == null && profileId == null) return;
+    if (AuthSession.token == null) {
+      // Logged in with an older version of the app, which had no login token.
+      await App.localStorage.remove("userId");
+      await App.localStorage.remove("userProfileId");
+      setState(() => _error = 'Please log in again to continue.');
+      return;
+    }
+    if (userId != null) {
+      curUserId = userId;
+      Navigator.popAndPushNamed(context, "/");
+    } else {
+      curUserId = profileId;
+      Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => MyProfilePage()),
+          (route) => false);
     }
   }
 
@@ -97,462 +143,254 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  Widget _methodTab(String title, IconData icon, bool byEmail) {
+    final selected = _byEmail == byEmail;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: isLoading || selected
+              ? null
+              : () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  setState(() {
+                    _byEmail = byEmail;
+                    _error = null;
+                  });
+                },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            height: 44,
+            decoration: BoxDecoration(
+              color: selected ? MyColorName.primaryLite : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon,
+                    size: 18, color: selected ? Colors.white : Colors.black54),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? Colors.white : Colors.black54,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_hasInternet) {
       return _buildNoInternet();
     }
-    return Scaffold(
-      body: Form(
-        key: _formKey,
-        child: Stack(
+    return AuthPage(
+      image: "assets/login.png",
+      children: [
+        const Text(
+          'Login',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE0E0E0)),
+          ),
+          child: Row(
+            children: [
+              _methodTab('Mobile OTP', Icons.sms_outlined, false),
+              _methodTab('Email & Password', Icons.email_outlined, true),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        AuthError(_error),
+        _byEmail ? _emailForm() : _mobileForm(),
+        const SizedBox(height: 32),
+        InkWell(
+          onTap: isLoading
+              ? null
+              : () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const SignupPhoneScreen(),
+                    ),
+                  );
+                },
+          child: Center(
+              child: Wrap(
+            children: const [
+              Text(
+                "Don't have an account?",
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                " Sign Up",
+                style: TextStyle(
+                    color: MyColorName.primaryLite,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold),
+              ),
+            ],
+          )),
+        ),
+      ],
+    );
+  }
+
+  Widget _mobileForm() {
+    return Form(
+      key: _mobileKey,
+      child: Column(
+        children: [
+          TextFormField(
+            maxLength: 10,
+            controller: mobilecontroller,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            autofillHints: const [AutofillHints.telephoneNumberNational],
+            cursorColor: MyColorName.primaryLite,
+            decoration: authDecoration('Mobile Number', Icons.call),
+            onFieldSubmitted: (_) => loginUser(),
+            validator: validateMobile,
+          ),
+          const SizedBox(height: 28),
+          AuthButton(title: 'Send OTP', loading: isLoading, onTap: loginUser),
+        ],
+      ),
+    );
+  }
+
+  Widget _emailForm() {
+    return Form(
+      key: _emailKey,
+      child: AutofillGroup(
+        child: Column(
           children: [
-            customAuthDegine(context, "assets/login.png"),
-            Container(
-              margin: EdgeInsets.only(
-                  top: MediaQuery.of(context).size.height * 0.33),
-              height: MediaQuery.of(context).size.height * 0.69,
-              width: MediaQuery.of(context).size.width,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              decoration: const BoxDecoration(
-                color: Color(0xffF6F6F6),
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(30),
-                  topRight: Radius.circular(30),
+            TextFormField(
+              controller: emailC,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.username, AutofillHints.email],
+              cursorColor: MyColorName.primaryLite,
+              decoration: authDecoration('Email', Icons.email),
+              validator: validateEmail,
+            ),
+            const SizedBox(height: 12),
+            PasswordField(
+              controller: passwordC,
+              autofillHints: const [AutofillHints.password],
+              onSubmitted: (_) => loginWithPassword(),
+              // The rules for new passwords are not checked here.
+              validator: (value) =>
+                  (value ?? '').isEmpty ? 'Please Enter Password' : null,
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: isLoading ? null : _forgotPassword,
+                child: const Text(
+                  'Forgot Password?',
+                  style: TextStyle(
+                      color: MyColorName.primaryLite,
+                      fontWeight: FontWeight.w600),
                 ),
               ),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: 13,
-                    ),
-                    Row(
-                      children: [
-                        Text(
-                          'Login',
-                          style: TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                    SizedBox(
-                      height: 15,
-                    ),
-                    // Row(
-                    //   mainAxisAlignment: MainAxisAlignment.center,
-                    //   children: [
-                    //     Radio(
-                    //       value: 'Email',
-                    //       groupValue: login,
-                    //       onChanged: (value) {
-                    //         updateLoginType(value.toString());
-                    //       },
-                    //       activeColor: MyColorName.primaryLite,
-                    //     ),
-                    //     Text(
-                    //       "Email",
-                    //       style: TextStyle(
-                    //           color: MyColorName.blackTemp, fontSize: 15),
-                    //     ),
-                    //     const SizedBox(
-                    //       width: 25,
-                    //     ),
-                    //     Radio(
-                    //       value: 'Mobile no.',
-                    //       groupValue: login,
-                    //       onChanged: (value) {
-                    //         updateLoginType(value.toString());
-                    //       },
-                    //       activeColor: MyColorName.primaryLite,
-                    //     ),
-                    //     const Text(
-                    //       'Mobile No',
-                    //       style: TextStyle(
-                    //           color: MyColorName.blackTemp, fontSize: 15),
-                    //     )
-                    //   ],
-                    // ),
-                    const SizedBox(
-                      height: 15,
-                    ),
-                    // num == 1
-                    //     ?
-                    TextFormField(
-                      maxLength: 10,
-                      controller: mobilecontroller,
-                      keyboardType: TextInputType.number,
-                      cursorColor: MyColorName.primaryLite,
-                      decoration: InputDecoration(
-                        counterText: "",
-                        prefixIcon: const Icon(
-                          Icons.call,
-                          color: MyColorName.primaryLite,
-                          size: 20,
-                        ),
-                        hintText: 'Mobile Number',
-                        hintStyle: const TextStyle(
-                            fontSize: 13, color: Color(0xFF9E9E9E)),
-                        filled: true,
-                        fillColor: Colors.white,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 14),
-                        enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                                color: Color(0xFFE0E0E0), width: 1)),
-                        focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                                color: MyColorName.primaryLite, width: 1.5)),
-                        errorBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide:
-                                const BorderSide(color: Colors.red, width: 1)),
-                        focusedErrorBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                                color: Colors.red, width: 1.5)),
-                      ),
-                      validator: (value) {
-                        if (value!.isEmpty) {
-                          return 'Please Enter Mobile Number';
-                        } else if (value.length < 10) {
-                          return 'Please Enter Valid Mobile Number';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 32),
-                    // InkWell(
-                    //   onTap: () {
-                    //     if (_formKey.currentState!.validate()) {
-                    //       loginUser();
-                    //       //  Navigator.push(context, MaterialPageRoute(builder: (context) => Dashboard(),));
-                    //     }
-                    //   },
-                    //   child: !isLoading
-                    //       ? Container(
-                    //           height: 50,
-                    //           width: 300,
-                    //           decoration: BoxDecoration(
-                    //               borderRadius: BorderRadius.circular(5),
-                    //               color: MyColorName.primaryLite),
-                    //           child: Center(
-                    //             child: Text(
-                    //               "Login",
-                    //               style: TextStyle(
-                    //                   color: Colors.white, fontSize: 18),
-                    //             ),
-                    //           ),
-                    //         )
-                    //       : LoadingWidget(context),
-                    // ),
-                    InkWell(
-                      onTap: isLoading
-                          ? null
-                          : () {
-                              // Disable tap if loading
-                              if (_formKey.currentState!.validate()) {
-                                loginUser();
-                              }
-                            },
-                      child: Opacity(
-                        opacity: isLoading ? 0.6 : 1.0,
-                        child: Container(
-                          height: 52,
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            color: MyColorName.primaryLite,
-                          ),
-                          child: Center(
-                            child: isLoading
-                                ? const SizedBox(
-                                    height: 24,
-                                    width: 24,
-                                    child: CircularProgressIndicator(
-                                      color: Colors.white,
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Text(
-                                    'Send OTP',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      height: 80,
-                    ),
-                    InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const SignupPhoneScreen(),
-                          ),
-                        );
-                      },
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            "Don't have an account?",
-                            style: TextStyle(
-                                fontSize: 15, fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            " Sign Up",
-                            style: TextStyle(
-                                color: MyColorName.primaryLite,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(
-                      height: 100,
-                    )
-                  ],
-                ),
-              ),
-            )
+            ),
+            const SizedBox(height: 8),
+            AuthButton(
+                title: 'Login', loading: isLoading, onTap: loginWithPassword),
           ],
         ),
       ),
     );
   }
 
-  ApiBaseHelper apiBase = new ApiBaseHelper();
-  bool isNetwork = false;
-  bool loading = false;
+  void _forgotPassword() {
+    setState(() => _error = null);
+    final email = emailC.text.trim();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ForgotPasswordScreen(
+            identifier: validateEmail(email) == null ? email : ''),
+      ),
+    );
+  }
 
-  // loginUser() async {
-  //   await App.init();
-  //   isNetwork = await isNetworkAvailable();
-  //   if (isNetwork) {
-  //     try {
-  //       DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-  //       AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-  //       Map data;
-  //       data = {
-  //         "user_phone": mobilecontroller.text.trim().toString(),
-  //         "fcm_id": fcmToken.toString(),
-  //         "device_id": androidInfo.id.toString(),
-  //       };
-  //       print('token:_____${data}______');
-  //       print('PrintData:_____${data}______');
-  //       Map response = await apiBase.postAPICall(
-  //           Uri.parse(baseUrl + "send_otp_driver"), data);
-  //       print(response);
-  //       bool status = true;
-  //       String msg = response['message'];
-  //       setState(() {
-  //         loading = false;
-  //       });
-  //
-  //       if (response['status']) {
-  //         UI.setSnackBar(msg, context, color: Colors.green);
-  //         //navigateScreen(context, RegisterPage(_numberController.text.trim()));
-  //         navigateScreen(
-  //             context,
-  //             VerificationPage(mobilecontroller.text.trim().toString(),
-  //                 response['otp'].toString()));
-  //         // navigateScreen(context, VerificationPage(_numberController.text.trim()));
-  //       } else {
-  //         UI.setSnackBar(msg, context);
-  //         if (msg.contains("Approve")) {
-  //           showDialog(
-  //               context: context,
-  //               barrierDismissible: false,
-  //               builder: (BuildContext context) {
-  //                 return AlertDialog(
-  //                   title: Text("Alert"),
-  //                   content: Text("Wait For Admin Approval"),
-  //                   actions: <Widget>[
-  //                     ElevatedButton(
-  //                         child: Text('OK'),
-  //                         style: ButtonStyle(
-  //                           backgroundColor: MaterialStateProperty.all(
-  //                               MyColorName.primaryLite),
-  //                         ),
-  //                         /* shape: RoundedRectangleBorder(
-  //                                   side: BorderSide(color: Colors.transparent)),
-  //                               textColor: Theme.of(context).colorScheme.primary,*/
-  //                         onPressed: () async {
-  //                           Navigator.pushAndRemoveUntil(
-  //                               context,
-  //                               MaterialPageRoute(
-  //                                 builder: (context) => LoginScreen(),
-  //                               ),
-  //                               (route) => false);
-  //                         }),
-  //                   ],
-  //                 );
-  //               });
-  //         } else {
-  //           // navigateScreen(
-  //           //     context, RegisterPage(_numberController.text.trim()));
-  //         }
-  //       }
-  //     } on TimeoutException catch (_) {
-  //       UI.setSnackBar("Something Went Wrong", context);
-  //       setState(() {
-  //         loading = false;
-  //       });
-  //     }
-  //   } else {
-  //     UI.setSnackBar("No Internet Connection", context);
-  //     setState(() {
-  //       loading = false;
-  //     });
-  //   }
-  // }
-  loginUser() async {
-    if (isLoading) return;
-    // Set synchronously before any await to block rapid re-taps
-    isLoading = true;
-    setState(() {});
-
+  /// Sends one login request. Null when there is no answer to use.
+  Future<Map?> _request(GlobalKey<FormState> form, String endpoint,
+      Future<Map<String, String>> Function() data) async {
+    if (isLoading || !form.currentState!.validate()) return null;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      // Set before any await to block rapid re-taps
+      isLoading = true;
+      _error = null;
+    });
     try {
-      await App.init();
-      isNetwork = await isNetworkAvailable();
-
-      if (!isNetwork) {
-        setState(() {
-          isLoading = false;
-          _hasInternet = false;
-        });
-        return;
+      if (!await isNetworkAvailable()) {
+        setState(() => _hasInternet = false);
+        return null;
       }
-
-      DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-      AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-
-      Map data = {
-        "user_phone": mobilecontroller.text.trim().toString(),
-        "fcm_id": fcmToken.toString(),
-        "device_id": androidInfo.id.toString(),
-      };
-
-      print('token:_____${data}______');
-      print('PrintData:_____${data}______');
-
-      Map response = await apiBase.postAPICall(
-          Uri.parse(baseUrl + "send_otp_driver"), data);
-      print(response);
-
-      String msg = response['message'];
-
-      if (response['status']) {
-        UI.setSnackBar(msg, context, color: Colors.green);
-        navigateScreen(
-            context,
-            VerificationPage(mobilecontroller.text.trim().toString(),
-                response['otp'].toString()));
-      } else {
-        if (msg.contains("Approve")) {
-          showDialog(
-              context: context,
-              barrierDismissible: false,
-              builder: (BuildContext context) {
-                return AlertDialog(
-                  title: Text("Alert"),
-                  content: Text("Wait For Admin Approval"),
-                  actions: <Widget>[
-                    ElevatedButton(
-                        child: Text('OK'),
-                        style: ButtonStyle(
-                          backgroundColor: MaterialStateProperty.all(
-                              MyColorName.primaryLite),
-                        ),
-                        onPressed: () async {
-                          Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => LoginScreen(),
-                              ),
-                              (route) => false);
-                        }),
-                  ],
-                );
-              });
-        } else {
-          UI.setSnackBar(msg, context);
-        }
+      final response =
+          await apiBase.postAPICall(Uri.parse(baseUrl + endpoint), await data());
+      if (!mounted) return null;
+      if (response['status'] == true) return response;
+      if (!showWaitForApproval(context, response)) {
+        setState(() => _error = response['message'].toString());
       }
-    } on TimeoutException catch (_) {
-      UI.setSnackBar("Something Went Wrong", context);
-    } catch (e) {
-      UI.setSnackBar("Error: ${e.toString()}", context);
+    } catch (_) {
+      setState(() => _error = 'Something Went Wrong');
     } finally {
-      setState(() {
-        isLoading = false;
-      });
+      setState(() => isLoading = false);
     }
+    return null;
   }
 
-  var fcmToken;
-  getFCM() async {
-    final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
-    try {
-      fcmToken = await _firebaseMessaging.getToken() ?? "";
-    } on FirebaseException {}
+  /// Mobile + OTP, step 1.
+  Future<void> loginUser() async {
+    final mobile = mobilecontroller.text.trim();
+    final response = await _request(
+        _mobileKey, "send_otp_driver", () async => {"user_phone": mobile});
+    if (response == null || !mounted) return;
+    UI.setSnackBar(response['message'].toString(), context,
+        color: Colors.green);
+    navigateScreen(context, VerificationPage(mobile));
   }
 
-  TextEditingController mobilecontroller = TextEditingController();
-  bool isLoading = false;
-
-  bool _obscureText = true;
-  String login = 'Email';
-
-  void updateLoginType(String value) {
-    if (value == 'Email') {
-      num = 0;
-    } else {
-      num = 1;
-    }
-    login = value;
-
-    setState(() {});
-  }
-
-  int num = 0;
-
-  final emailC = TextEditingController();
-  final passwordC = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-
-  changePage() async {
-    await App.init();
-
-    print('${App.localStorage.getString("userId")}__________Sdadsa');
-    if (App.localStorage.getString("userId") != null) {
-      curUserId = App.localStorage.getString("userId").toString();
-
-      Navigator.popAndPushNamed(context, "/");
-      /*Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => OfflinePage("")),
-          (route) => false);*/
-      return;
-    }
-    if (App.localStorage.getString("userProfileId") != null) {
-      curUserId = App.localStorage.getString("userProfileId").toString();
-
-      Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => MyProfilePage()),
-          (route) => false);
-      return;
-    }
+  /// Email + password.
+  Future<void> loginWithPassword() async {
+    final response = await _request(
+        _emailKey,
+        "login_driver",
+        () async => {
+              "user_email": emailC.text.trim(),
+              "password": passwordC.text,
+              "device_id": await currentDeviceId(),
+              "fcm_id": await currentFcmToken(),
+            });
+    if (response == null || !mounted) return;
+    TextInput.finishAutofillContext();
+    await completeDriverLogin(context, response);
   }
 }

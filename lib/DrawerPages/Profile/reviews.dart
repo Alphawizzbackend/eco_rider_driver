@@ -474,21 +474,28 @@ class _ReviewsPageState extends State<ReviewsPage> {
         reviewList.clear();
       });
       if (response['status']) {
-        print(response['data']);
         for (var v in response['data']) {
           setState(() {
-            path = response['image_path'];
-            rating =
-                double.parse(response['rating'].toString()).toStringAsFixed(2);
+            path = response['image_path'].toString();
+            rating = (double.tryParse(response['rating'].toString()) ?? 0)
+                .toStringAsFixed(2);
             reviewList.add(ReviewModel.fromJson(v));
           });
         }
-      } else {
+      } else if (response['network_error'] == true) {
         setSnackbar(response['message'], context);
       }
     } on TimeoutException catch (_) {
       setSnackbar("Something Went Wrong", context);
+      setState(() {
+        loading = false;
+      });
     }
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
   }
 
   @override
@@ -613,7 +620,9 @@ class _ReviewsPageState extends State<ReviewsPage> {
                               Padding(
                                 padding: EdgeInsets.symmetric(horizontal: 2),
                                 child: Icon(
-                                  Icons.star_rounded,
+                                  i <= (double.tryParse(rating) ?? 0).round()
+                                      ? Icons.star_rounded
+                                      : Icons.star_border_rounded,
                                   color: Color(0xffFFC549),
                                   size: 28,
                                 ),
@@ -753,8 +762,8 @@ class _ReviewsPageState extends State<ReviewsPage> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              reviewList[index]
-                                                  .username
+                                              (reviewList[index].username ??
+                                                      'Customer')
                                                   .toString(),
                                               style: TextStyle(
                                                 fontSize: 16,
@@ -772,8 +781,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
                                             ),
                                             SizedBox(height: 4),
                                             Text(
-                                              reviewList[index]
-                                                  .comment
+                                              (reviewList[index].comment ?? '')
                                                   .toString(),
                                               style: TextStyle(
                                                 fontSize: 13,
