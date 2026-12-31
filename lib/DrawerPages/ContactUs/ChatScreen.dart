@@ -490,6 +490,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Model/chatModel.dart';
 import '../../Model/my_ride_model.dart';
 import '../../utils/constant.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 class ChatScreen extends StatefulWidget {
   final String userId;
@@ -1004,6 +1005,8 @@ class _ChatScreenState extends State<ChatScreen> {
                           Expanded(
                             child: TextField(
                               controller: _messageController,
+                              inputFormatters:
+                                  Validators.limit(Validators.maxMessage),
                               enabled: !isSending,
                               minLines: 1,
                               maxLines: 4,

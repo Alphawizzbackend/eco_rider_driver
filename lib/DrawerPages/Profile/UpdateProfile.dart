@@ -13,6 +13,7 @@ import '../../Api/CustomeButton.dart';
 import '../../utils/PushNotificationService.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart' show serverRoot;
 import 'package:pristine_andaman_driver/utils/profile_dates.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 class UpdateProfile extends StatefulWidget {
   const UpdateProfile({Key? key}) : super(key: key);
@@ -97,6 +98,8 @@ class _UpdateProfileState extends State<UpdateProfile> {
     }
     final DateTime? picked = await showDatePicker(
       context: context,
+      // Licences are valid for years: a calendar that opens on this month makes drivers pick a wrong, near date.
+      initialDatePickerMode: DatePickerMode.year,
       initialDate: initialDate.isBefore(DateTime.now())
           ? DateTime.now()
           : initialDate,
@@ -378,48 +381,32 @@ class _UpdateProfileState extends State<UpdateProfile> {
                           'Personal Information', Icons.person_outline_rounded),
                       TextFormField(
                         controller: ownernameController,
+                        inputFormatters: Validators.nameInput,
                         decoration: _fieldDecoration(
                             hint: 'Full Name', icon: Icons.person_rounded),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty)
-                            return 'Please Enter Full Name';
-                          if (v.trim().length < 2)
-                            return 'Please enter a valid Name';
-                          return null;
-                        },
+                        validator: _ifChanged(
+                            ownernameController, Validators.name),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
                         controller: emailC,
+                        inputFormatters: Validators.limit(100),
                         keyboardType: TextInputType.emailAddress,
                         decoration: _fieldDecoration(
                             hint: 'Email Address', icon: Icons.email_rounded),
-                        validator: (value) {
-                          if (value == null || value.isEmpty)
-                            return 'Please Enter Email';
-                          if (!value.contains('@'))
-                            return 'Email must contain @';
-                          if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
-                              .hasMatch(value))
-                            return 'Please enter valid email (example@gmail.com)';
-                          return null;
-                        },
+                        validator: _ifChanged(emailC, Validators.email),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
-                        maxLength: 10,
                         controller: mobilecontroller,
+                        inputFormatters: Validators.mobileInput,
                         keyboardType: TextInputType.number,
                         decoration: _fieldDecoration(
                                 hint: 'Mobile Number',
                                 icon: Icons.phone_android_rounded)
                             .copyWith(counterText: ''),
-                        validator: (v) {
-                          if (v!.isEmpty) return 'Please Enter Mobile Number';
-                          if (v.length < 10)
-                            return 'Please Enter Valid Mobile Number';
-                          return null;
-                        },
+                        validator: _ifChanged(
+                            mobilecontroller, Validators.mobile),
                       ),
                       const SizedBox(height: 10),
                       // Gender Dropdown
@@ -466,13 +453,13 @@ class _UpdateProfileState extends State<UpdateProfile> {
                       const SizedBox(height: 10),
                       TextFormField(
                         controller: ecperienceC,
+                        inputFormatters: Validators.digits(2),
                         keyboardType: TextInputType.number,
                         decoration: _fieldDecoration(
                             hint: 'Driving Experience (Years)',
                             icon: Icons.drive_eta_rounded),
-                        validator: (v) => v!.isEmpty
-                            ? 'Please Enter Driving Experience'
-                            : null,
+                        validator: _ifChanged(
+                            ecperienceC, Validators.experience),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
@@ -512,6 +499,14 @@ class _UpdateProfileState extends State<UpdateProfile> {
                         docIcon: Icons.badge_rounded,
                       ),
                       _docTile(
+                        label: 'Driving Licence',
+                        sublabel: 'Back Side',
+                        imageFile: licenceBackImg,
+                        networkUrl: _resolveImageUrl(licenceBackImage),
+                        onTap: () => showAlertDialog(context, 'licenseback'),
+                        docIcon: Icons.badge_rounded,
+                      ),
+                      _docTile(
                         label: 'Profile Photo',
                         sublabel: 'Tap to capture',
                         imageFile: userImg,
@@ -536,13 +531,8 @@ class _UpdateProfileState extends State<UpdateProfile> {
                                 hint: 'Licence Number',
                                 icon: Icons.badge_rounded)
                             .copyWith(counterText: ''),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty)
-                            return 'Please Enter Licence Number';
-                          if (!RegExp(r'^[A-Za-z0-9]+$').hasMatch(v.trim()))
-                            return 'Licence Number must be alphanumeric';
-                          return null;
-                        },
+                        validator: _ifChanged(
+                            licenceNumberc, Validators.licence),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
@@ -552,53 +542,34 @@ class _UpdateProfileState extends State<UpdateProfile> {
                         decoration: _fieldDecoration(
                             hint: 'Licence Expiry Date',
                             icon: Icons.event_busy_rounded),
-                        validator: (v) => v!.isEmpty
-                            ? 'Please Select Licence Expiry Date'
-                            : null,
+                        validator: _ifChanged(edobCon, (v) =>
+                            Validators.licenceExpiry(
+                                DateTime.tryParse(profileDateForApi(v)))),
                       ),
 
                       // ── Address Details ──────────────────────────────
                       _sectionHeader('Address Details', Icons.home_rounded),
                       TextFormField(
                         controller: addresscontroller,
+                        inputFormatters: Validators.limit(300),
                         maxLines: 1,
                         decoration: _fieldDecoration(
                             hint: 'Current Address',
                             icon: Icons.home_rounded,
                             isRequired: true),
-
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty)
-                            return 'Please Enter Current Address';
-                          if (v.trim().length < 3)
-                            return 'At least 3 characters';
-                          return null;
-                        },
-                        // validator: (v) {
-                        //   if (v == null || v.trim().isEmpty)
-                        //     return 'Please Enter Current Address';
-                        //   final words = v.trim().split(RegExp(r'\s+'));
-                        //   if (words.length < 3)
-                        //     return 'Address must contain at least 3 words';
-                        //   if (v.trim().length < 10)
-                        //     return 'Please enter a complete address';
-                        //   return null;
-                        // },
+                        validator: _ifChanged(
+                            addresscontroller, Validators.address),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
                         controller: regioncontroller,
+                        inputFormatters: Validators.limit(60),
                         decoration: _fieldDecoration(
                             hint: 'Region',
                             icon: Icons.my_location_rounded,
                             isRequired: true),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty)
-                            return 'Please Enter Region';
-                          if (v.trim().length < 3)
-                            return 'Region must be at least 3 characters';
-                          return null;
-                        },
+                        validator: _ifChanged(
+                            regioncontroller, (v) => Validators.place(v, 'region', digits: true)),
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -606,20 +577,13 @@ class _UpdateProfileState extends State<UpdateProfile> {
                           Expanded(
                             child: TextFormField(
                               controller: statecontroller,
+                              inputFormatters: Validators.limit(60),
                               decoration: _fieldDecoration(
                                   hint: 'State',
                                   icon: Icons.flag_outlined,
                                   isRequired: true),
-                              validator: (v) {
-                                if (v == null || v.trim().isEmpty)
-                                  return 'Please Enter State';
-                                if (!RegExp(r'^[a-zA-Z\s]+$')
-                                    .hasMatch(v.trim()))
-                                  return 'State must contain only letters';
-                                if (v.trim().length < 3)
-                                  return 'At least 3 characters';
-                                return null;
-                              },
+                              validator: _ifChanged(
+                                  statecontroller, (v) => Validators.place(v, 'state')),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -627,19 +591,13 @@ class _UpdateProfileState extends State<UpdateProfile> {
                             child: TextFormField(
                               textCapitalization: TextCapitalization.words,
                               controller: citicontroller,
+                              inputFormatters: Validators.limit(60),
                               decoration: _fieldDecoration(
                                   hint: 'City',
                                   icon: Icons.location_city_rounded,
                                   isRequired: true),
-                              validator: (v) {
-                                if (v == null || v.trim().isEmpty)
-                                  return 'Please Enter City';
-                                if (!RegExp(r'^[a-zA-Z\s]+$')
-                                    .hasMatch(v.trim())) return 'Letters only';
-                                if (v.trim().length < 3)
-                                  return 'At least 3 characters';
-                                return null;
-                              },
+                              validator: _ifChanged(
+                                  citicontroller, (v) => Validators.place(v, 'city')),
                             ),
                           ),
                         ],
@@ -647,6 +605,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
                       const SizedBox(height: 10),
                       TextFormField(
                         controller: pincodecontroller,
+                        inputFormatters: Validators.digits(6),
                         keyboardType: TextInputType.number,
                         maxLength: 6,
                         decoration: _fieldDecoration(
@@ -654,15 +613,8 @@ class _UpdateProfileState extends State<UpdateProfile> {
                                 icon: Icons.pin_drop_rounded,
                                 isRequired: true)
                             .copyWith(counterText: ''),
-                        validator: (v) {
-                          if (v == null || v.isEmpty)
-                            return 'Please Enter Pin Code';
-                          if (!RegExp(r'^[0-9]+$').hasMatch(v))
-                            return 'Pin Code must contain only digits';
-                          if (v.length < 6)
-                            return 'Pin Code must be exactly 6 digits';
-                          return null;
-                        },
+                        validator: _ifChanged(
+                            pincodecontroller, Validators.pinCode),
                       ),
 
                       // ── Banking Details ──────────────────────────────
@@ -670,48 +622,28 @@ class _UpdateProfileState extends State<UpdateProfile> {
                           'Banking Details', Icons.account_balance_rounded),
                       TextFormField(
                         controller: banknameC,
+                        inputFormatters: Validators.limit(60),
                         textCapitalization: TextCapitalization.words,
                         decoration: _fieldDecoration(
                             hint: 'Bank Name',
                             icon: Icons.account_balance_rounded,
                             isRequired: true),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty)
-                            return 'Please Enter Bank Name';
-                          final val = v.trim();
-                          if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(val))
-                            return 'Bank Name must contain only letters';
-                          if (val.length < 3)
-                            return 'Please enter a valid Bank Name';
-                          if (RegExp(r'^(.)\1+$')
-                              .hasMatch(val.replaceAll(' ', '')))
-                            return 'Please enter a valid Bank Name';
-                          return null;
-                        },
+                        validator: _ifChanged(
+                            banknameC, (v) => Validators.place(v, 'bank name', digits: true)),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
                         keyboardType: TextInputType.number,
                         controller: accountNumberC,
+                        inputFormatters: Validators.digits(18),
                         maxLength: 18,
                         decoration: _fieldDecoration(
                                 hint: 'Account Number',
                                 icon: Icons.credit_card_rounded,
                                 isRequired: true)
                             .copyWith(counterText: ''),
-                        validator: (v) {
-                          if (v == null || v.isEmpty)
-                            return 'Please Enter Account Number';
-                          if (!RegExp(r'^[0-9]+$').hasMatch(v))
-                            return 'Account Number must contain only digits';
-                          if (v.length < 9)
-                            return 'Account Number must be at least 9 digits';
-                          if (v.length > 18)
-                            return 'Account Number must not exceed 18 digits';
-                          if (RegExp(r'^(.)\1+$').hasMatch(v))
-                            return 'Please enter a valid Account Number';
-                          return null;
-                        },
+                        validator: _ifChanged(
+                            accountNumberC, Validators.accountNumber),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
@@ -723,18 +655,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
                                 icon: Icons.account_balance_outlined,
                                 isRequired: true)
                             .copyWith(counterText: ''),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty)
-                            return 'Please Enter IFSC Code';
-                          final val = v.trim().toUpperCase();
-                          if (val.length != 11)
-                            return 'IFSC Code must be exactly 11 characters';
-                          if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(val))
-                            return 'Invalid IFSC (e.g. SBIN0001234)';
-                          if (RegExp(r'^(.)\1+$').hasMatch(val.substring(5)))
-                            return 'Please enter a valid IFSC Code';
-                          return null;
-                        },
+                        validator: _ifChanged(ifscC, Validators.ifsc),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
@@ -745,15 +666,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
                                 icon: Icons.payment_rounded,
                                 isRequired: false)
                             .copyWith(counterText: ''),
-                        validator: (v) {
-                          if (v != null && v.trim().isNotEmpty) {
-                            final val = v.trim();
-                            if (!RegExp(r'^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$')
-                                .hasMatch(val))
-                              return 'Invalid UPI ID — format: name@bank (e.g. abc@okaxis)';
-                          }
-                          return null;
-                        },
+                        validator: _ifChanged(upiIdC, Validators.upi),
                       ),
                       const SizedBox(height: 10),
 
@@ -761,73 +674,51 @@ class _UpdateProfileState extends State<UpdateProfile> {
                       _sectionHeader(
                           'Emergency Contacts', Icons.emergency_rounded),
                       TextFormField(
-                        maxLength: 10,
                         controller: emergencyContact1C,
+                        inputFormatters: Validators.mobileInput,
                         keyboardType: TextInputType.number,
                         decoration: _fieldDecoration(
                                 hint: 'Emergency Contact 1',
                                 icon: Icons.phone_forwarded_rounded)
                             .copyWith(counterText: ''),
-                        // validator: (v) {
-                        //   if (v != null && v.isNotEmpty && v.length < 10)
-                        //     return 'Please Enter Valid Contact Number';
-                        //   return null;
-                        // },
+                        validator: _ifChanged(emergencyContact1C, (v) =>
+                            Validators.emergencyMobile(v, own: mobilecontroller.text)),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
-                        maxLength: 10,
                         controller: emergencyContact2C,
+                        inputFormatters: Validators.mobileInput,
                         keyboardType: TextInputType.number,
                         decoration: _fieldDecoration(
                                 hint: 'Emergency Contact 2',
                                 icon: Icons.phone_forwarded_rounded)
                             .copyWith(counterText: ''),
-                        // validator: (v) {
-                        //   if (v != null && v.isNotEmpty && v.length < 10)
-                        //     return 'Please Enter Valid Contact Number';
-                        //   return null;
-                        // },
+                        validator: _ifChanged(emergencyContact2C, (v) =>
+                            Validators.emergencyMobile(v,
+                                own: mobilecontroller.text,
+                                other: emergencyContact1C.text)),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
                         controller: emergencyEmail1C,
+                        inputFormatters: Validators.limit(100),
                         keyboardType: TextInputType.emailAddress,
                         decoration: _fieldDecoration(
                             hint: 'Emergency Email 1',
                             icon: Icons.email_outlined),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return null; // optional field, no error
-                          }
-
-                          if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
-                              .hasMatch(value)) {
-                            return 'Please enter valid email (example@gmail.com)';
-                          }
-
-                          return null;
-                        },
+                        validator: _ifChanged(
+                            emergencyEmail1C, Validators.emergencyEmail),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
                         controller: emergencyEmail2C,
+                        inputFormatters: Validators.limit(100),
                         keyboardType: TextInputType.emailAddress,
                         decoration: _fieldDecoration(
                             hint: 'Emergency Email 2',
                             icon: Icons.email_outlined),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return null; // optional field, no error
-                          }
-
-                          if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
-                              .hasMatch(value)) {
-                            return 'Please enter valid email (example@gmail.com)';
-                          }
-
-                          return null;
-                        },
+                        validator: _ifChanged(
+                            emergencyEmail2C, Validators.emergencyEmail),
                       ),
 
                       // ── Driver Alcohol ───────────────────────────────
@@ -949,12 +840,43 @@ class _UpdateProfileState extends State<UpdateProfile> {
   var police;
   var adharb;
   var licenceImage;
+  var licenceBackImage;
   String? _selectvehiclecat;
   List selectvehicle_List = ['Male', 'Female', 'Others'];
   final _formKey = GlobalKey<FormState>();
   final emailC = TextEditingController();
   TextEditingController ownernameController = TextEditingController();
   TextEditingController mobilecontroller = TextEditingController();
+
+  /// What the server sent. Old values stay allowed, only changes are checked.
+  final Map<TextEditingController, String> _stored = {};
+
+  List<TextEditingController> get _fields => [
+        ownernameController,
+        emailC,
+        mobilecontroller,
+        ecperienceC,
+        licenceNumberc,
+        edobCon,
+        addresscontroller,
+        regioncontroller,
+        statecontroller,
+        citicontroller,
+        pincodecontroller,
+        banknameC,
+        accountNumberC,
+        ifscC,
+        upiIdC,
+        emergencyContact1C,
+        emergencyContact2C,
+        emergencyEmail1C,
+        emergencyEmail2C,
+      ];
+
+  FormFieldValidator<String> _ifChanged(
+          TextEditingController field, String? Function(String?) check) =>
+      (value) => Validators.ifChanged(value, _stored[field], check);
+
   getuserdata() async {
     setState(() {
       isLoading = true;
@@ -1018,6 +940,8 @@ class _UpdateProfileState extends State<UpdateProfile> {
             // licenceImage = getDta['data']['driving_licence_photo1'].toString();
             licenceImage = _readDataField(getDta['data'],
                 ['driving_licence_photo', 'driving_licence_photo1']);
+            licenceBackImage = _readDataField(
+                getDta['data'], ['driving_licence_photo_back']);
             adharf = _readDataField(getDta['data'],
                 ['aadhar_card_f', 'aadhar_card_f1']);
             adharb = _readDataField(getDta['data'], [
@@ -1032,6 +956,10 @@ class _UpdateProfileState extends State<UpdateProfile> {
                 ['police_verification_document']);
             lat = getDta['data']['latitude']?.toString() ?? '';
             lang = getDta['data']['longitude']?.toString() ?? '';
+            for (final field in _fields) {
+              field.text = Validators.clean(field.text);
+              _stored[field] = field.text;
+            }
             isLoading = false;
           });
         } else {
@@ -1054,28 +982,28 @@ class _UpdateProfileState extends State<UpdateProfile> {
     });
     var param = {
       'driver_id': userId.toString(),
-      'user_fullname': ownernameController.text.toString(),
-      'user_phone': mobilecontroller.text.toString(),
-      'user_email': emailC.text.toString(),
+      'user_fullname': ownernameController.text.trim(),
+      'user_phone': mobilecontroller.text.trim(),
+      'user_email': emailC.text.trim(),
       'gender': _selectvehiclecat.toString(),
-      'driving_exp': ecperienceC.text.toString(),
+      'driving_exp': ecperienceC.text.trim(),
       'driver_console_alcohal': alcchohal.toString(),
-      'current_address': addresscontroller.text.toString(),
-      'region': regioncontroller.text.toString(),
-      'state': statecontroller.text.toString(),
-      'city': citicontroller.text.toString(),
-      'pin_code': pincodecontroller.text.toString(),
-      'bank_name': banknameC.text.toString(),
-      'account_number': accountNumberC.text.toString(),
+      'current_address': addresscontroller.text.trim(),
+      'region': regioncontroller.text.trim(),
+      'state': statecontroller.text.trim(),
+      'city': citicontroller.text.trim(),
+      'pin_code': pincodecontroller.text.trim(),
+      'bank_name': banknameC.text.trim(),
+      'account_number': accountNumberC.text.trim(),
       'driving_expire': profileDateForApi(edobCon.text),
       'dob': profileDateForApi(dobCon.text),
-      'license_no': licenceNumberc.text.toString(),
+      'license_no': licenceNumberc.text.trim(),
       'ifsc_code': ifscC.text.trim().toUpperCase(),
-      'upi_id': upiIdC.text.toString(),
-      'emergency_contact1': emergencyContact1C.text.toString(),
-      'emergency_contact2': emergencyContact2C.text.toString(),
-      'emergency_contact1_email': emergencyEmail1C.text.toString(),
-      'emergency_contact2_email': emergencyEmail2C.text.toString(),
+      'upi_id': upiIdC.text.trim(),
+      'emergency_contact1': emergencyContact1C.text.trim(),
+      'emergency_contact2': emergencyContact2C.text.trim(),
+      'emergency_contact1_email': emergencyEmail1C.text.trim(),
+      'emergency_contact2_email': emergencyEmail2C.text.trim(),
       'driver_console_alcohal': alcchohal?.toString() ?? '',
       'longitude': '${lang.toString()}',
       'latitude': '${lat.toString()}',
@@ -1125,6 +1053,12 @@ class _UpdateProfileState extends State<UpdateProfile> {
       checKImageFile.addAll(imagefile);
       setState(() {});
     }
+    if (licenceBackImg != null) {
+      checKImageFile.add({
+        "key": "driving_licence_photo_back",
+        "filePath": licenceBackImg!.path
+      });
+    }
 
     try {
       final getData = await apiBaseHelper.postMultipartAPICall(
@@ -1161,6 +1095,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
   File? userImg;
   File? policeImg;
   File? licenceImg;
+  File? licenceBackImg;
 
   Future<void> pickImage(ImageSource source, String type) async {
     final pickedFile = await ImagePicker().pickImage(
@@ -1182,6 +1117,8 @@ class _UpdateProfileState extends State<UpdateProfile> {
           policeImg = File(pickedFile.path);
         } else if (type == 'license') {
           licenceImg = File(pickedFile.path);
+        } else if (type == 'licenseback') {
+          licenceBackImg = File(pickedFile.path);
         }
       });
     }

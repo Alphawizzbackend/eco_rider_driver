@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,8 +10,9 @@ import '../../utils/constant.dart';
 import '../../utils/new_utils/ui.dart';
 import '../../utils/test_otp.dart';
 import '../auth_widgets.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
-/// Sets a new password in three steps: email or mobile, OTP, new password.
+/// Sets a new password in three steps: mobile number, OTP, new password.
 /// Also for drivers who never had a password in this app.
 class ForgotPasswordScreen extends StatefulWidget {
   final String identifier;
@@ -34,6 +36,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   String? _error;
   String _sentMessage = '';
   String _resetToken = '';
+
+  /// Tests on the old server, which does not have the addresses for this page.
+  bool _oldServer = false;
   int _wait = 0;
   Timer? _timer;
 
@@ -58,7 +63,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   /// The answer when it was a success, else null. The error is then shown.
-  Future<Map?> _post(String endpoint, Map<String, String> data) async {
+  Future<Map?> _post(String endpoint, Map<String, String> data,
+      {Future<Map> Function()? onMissing}) async {
     if (_loading) return null;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -68,7 +74,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     Map response;
     try {
       response = await ApiBaseHelper()
-          .postAPICall(Uri.parse(baseUrl + endpoint), data);
+          .postAPICall(Uri.parse(baseUrl).resolve(endpoint), data);
+      // The old server answers an unknown address with an error page.
+      if (!kReleaseMode &&
+          onMissing != null &&
+          response['message'] == 'Something went wrong') {
+        response = await onMissing();
+      }
     } catch (_) {
       response = {'message': 'Something Went Wrong'};
     }
@@ -86,9 +98,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return null;
   }
 
+  /// "+91 98765 43210" is the same number as "9876543210".
+  String get _identifier => Validators.mobileDigits(_identifierC.text);
+
   Future<void> _sendOtp() async {
-    final response = await _post('forgot_password_driver',
-        {'identifier': _identifierC.text.trim()});
+    _oldServer = false;
+    final response = await _post(
+        'forgot_password_driver', {'identifier': _identifier},
+        onMissing: () async {
+      _oldServer = true;
+      return await ApiBaseHelper()
+          .postAPICall(Uri.parse(baseUrl + 'send_otp_driver'), {
+        'user_phone': _identifier,
+        'fcm_id': await currentFcmToken(),
+      });
+    });
     if (response == null) return;
     setState(() {
       _step = 1;
@@ -99,8 +123,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _verifyOtp() async {
-    final response = await _post('forgot_password_verify_driver',
-        {'identifier': _identifierC.text.trim(), 'otp': _otpC.text.trim()});
+    final otp = _otpC.text.trim();
+    final response = _oldServer
+        ? await _post('verify_otp_driver',
+            {'user_phone': _identifier, 'otp': otp, 'device_id': ''})
+        : await _post('forgot_password_verify_driver',
+            {'identifier': _identifier, 'otp': otp});
     if (response == null) return;
     setState(() {
       _step = 2;
@@ -109,11 +137,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _savePassword() async {
-    final response = await _post('reset_password_driver', {
-      'reset_token': _resetToken,
-      'password': _passwordC.text,
-      'confirm_password': _confirmC.text,
-    });
+    final response = _oldServer
+        ? await _post(
+            '${serverRoot}api/Authentication/api_driverforgotpassword',
+            {'user_phone': _identifier, 'password': _passwordC.text})
+        : await _post('reset_password_driver', {
+            'reset_token': _resetToken,
+            'password': _passwordC.text,
+            'confirm_password': _confirmC.text,
+          });
     if (response == null) return;
     UI.setSnackBar(response['message'].toString(), context,
         color: Colors.green);
@@ -157,7 +189,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             const SizedBox(height: 6),
             Text(
               [
-                'Enter your registered email or mobile number. We will send you an OTP.',
+                'Enter your registered mobile number. We will send you an OTP.',
                 _sentMessage,
                 'Use at least 8 characters with a letter and a number. You will be logged out on every device.',
               ][_step],
@@ -198,19 +230,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         TextFormField(
           key: const ValueKey('identifier'),
           controller: _identifierC,
-          keyboardType: TextInputType.emailAddress,
-          autocorrect: false,
+          keyboardType: TextInputType.phone,
+          inputFormatters: Validators.mobileInput,
           cursorColor: MyColorName.primaryLite,
           decoration:
-              authDecoration('Email or Mobile Number', Icons.person_outline),
+              authDecoration('Mobile Number', Icons.phone_outlined),
           onFieldSubmitted: (_) => _next(),
-          validator: (value) {
-            final v = (value ?? '').trim();
-            if (v.isEmpty) return 'Please enter your email or mobile number';
-            return validateMobile(v) == null || validateEmail(v) == null
-                ? null
-                : 'Please enter a valid email or 10-digit mobile number';
-          },
+          validator: Validators.mobile,
         ),
       ];
 

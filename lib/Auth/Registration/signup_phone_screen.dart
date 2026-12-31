@@ -7,6 +7,7 @@ import '../../Api/CustomeButton.dart';
 import '../../utils/colors.dart';
 import '../../utils/test_otp.dart';
 import 'signup_otp_screen.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart'
     show serverRoot, timeOut;
 
@@ -115,8 +116,8 @@ class _SignupPhoneScreenState extends State<SignupPhoneScreen> {
                     // ── Mobile field ───────────────────────────────────────
                     TextFormField(
                       controller: _phoneController,
+                      inputFormatters: Validators.mobileInput,
                       keyboardType: TextInputType.number,
-                      maxLength: 10,
                       cursorColor: MyColorName.primaryLite,
                       decoration: InputDecoration(
                         counterText: '',
@@ -150,13 +151,7 @@ class _SignupPhoneScreenState extends State<SignupPhoneScreen> {
                               const BorderSide(color: Colors.red, width: 1.5),
                         ),
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty)
-                          return 'Please Enter Mobile Number';
-                        if (value.length < 10)
-                          return 'Please Enter Valid Mobile Number';
-                        return null;
-                      },
+                      validator: Validators.mobile,
                     ),
                     const SizedBox(height: 32),
 

@@ -710,7 +710,17 @@ class _AppDrawerState extends State<AppDrawer> {
                       });
                 }),
 
-                //Delete Account
+                ListTile(
+                  leading: Icon(Icons.delete_outline, color: Colors.red),
+                  title: Text(
+                    "Delete Account",
+                    style: theme.textTheme.headlineSmall!
+                        .copyWith(fontSize: 14, fontWeight: FontWeight.w500),
+                  ),
+                  trailing: Icon(Icons.navigate_next_outlined, size: 30),
+                  onTap: deleteAccount,
+                ),
+
                 // buildListTile(
                 //     context, Icons.delete, getTranslated(context, "Delete")!,
                 //     () {
@@ -833,17 +843,33 @@ class _AppDrawerState extends State<AppDrawer> {
   }
 
   deleteAccount() async {
-    var headers = {
-      'Cookie': 'ci_session=75ee9527542eb2e2df46e91ccbae66763cdd828e'
-    };
-    var request = http.MultipartRequest('POST',
-        Uri.parse('${serverRoot}api/driver/Authentication/delete_driver'));
-    request.fields.addAll({'user_id': curUserId.toString()});
-    request.headers.addAll(headers);
-    http.StreamedResponse response = await request.send();
-    final String body = await response.stream.bytesToString();
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text("Delete account?"),
+        content: Text("Your account and your personal data are deleted. "
+            "This cannot be undone and you cannot sign in with it again."),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text("Keep account")),
+          TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text("Delete", style: TextStyle(color: Colors.red))),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    Map? answer;
+    try {
+      final response = await http.post(
+          Uri.parse('${serverRoot}api/driver/Authentication/delete_driver'),
+          body: {'user_id': curUserId.toString()}).timeout(
+          const Duration(seconds: 30));
+      answer = jsonDecode(response.body) as Map;
+    } catch (_) {}
     if (!mounted) return;
-    if (response.statusCode == 200 && jsonDecode(body)['status'] == true) {
+    if (answer?['status'] == true) {
       await App.init();
       await AuthSession.clear();
       App.localStorage.clear();
@@ -851,10 +877,22 @@ class _AppDrawerState extends State<AppDrawer> {
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (context) => LoginPage()),
+          MaterialPageRoute(builder: (context) => LoginScreen()),
           (route) => false);
     } else {
-      UI.setSnackBar('Something Went Wrong', context);
+      // For example an open ride or money in the wallet
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text("Account not deleted"),
+          content: Text(answer?['message']?.toString() ??
+              "Please check your internet connection and try again."),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context), child: Text("OK")),
+          ],
+        ),
+      );
     }
   }
 

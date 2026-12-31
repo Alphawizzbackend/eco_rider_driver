@@ -7,6 +7,7 @@ import '../../utils/colors.dart';
 import '../../utils/places_service.dart';
 import 'bankdetails.dart';
 import 'signup_draft.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 class AddressSignUpScreen extends StatefulWidget {
   String? name;
@@ -403,31 +404,19 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                     // ── Current Address ───────────────────────────────────
                     TextFormField(
                       controller: addresscontroller,
+                      inputFormatters: Validators.limit(300),
                       maxLines: 1,
                       decoration: _dec('Current Address', Icons.location_on),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty)
-                          return 'Please Enter Current Address';
-                        if (value.trim().length < 3)
-                          return 'Current Address must be at least 3 characters';
-                        return null;
-                      },
+                      validator: Validators.address,
                     ),
                     const SizedBox(height: 8),
 
                     // ── State ─────────────────────────────────────────────
                     TextFormField(
                       controller: statecontroller,
+                      inputFormatters: Validators.limit(60),
                       decoration: _dec('State', Icons.flag_outlined),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty)
-                          return 'Please Enter State';
-                        if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(value.trim()))
-                          return 'State must contain only letters';
-                        if (value.trim().length < 3)
-                          return 'State name must be at least 3 characters';
-                        return null;
-                      },
+                      validator: (value) => Validators.place(value, 'state'),
                     ),
                     const SizedBox(height: 8),
 
@@ -435,16 +424,9 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                     TextFormField(
                       textCapitalization: TextCapitalization.words,
                       controller: citicontroller,
+                      inputFormatters: Validators.limit(60),
                       decoration: _dec('City', Icons.location_city),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty)
-                          return 'Please Enter City';
-                        if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(value.trim()))
-                          return 'City must contain only letters';
-                        if (value.trim().length < 3)
-                          return 'City name must be at least 3 characters';
-                        return null;
-                      },
+                      validator: (value) => Validators.place(value, 'city'),
                     ),
                     const SizedBox(height: 8),
 
@@ -453,29 +435,19 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                       keyboardType: TextInputType.number,
                       maxLength: 6,
                       controller: pincodecontroller,
+                      inputFormatters: Validators.digits(6),
                       decoration: _dec('Pin Code', Icons.pin_drop),
-                      validator: (value) {
-                        if (value!.isEmpty) return 'Please Enter Pin Code';
-                        if (value.length < 6)
-                          return 'Pin Code must be exactly 6 digits';
-                        if (!RegExp(r'^[0-9]+$').hasMatch(value))
-                          return 'Pin Code must contain only digits';
-                        return null;
-                      },
+                      validator: Validators.pinCode,
                     ),
                     const SizedBox(height: 8),
 
                     // ── Region ────────────────────────────────────────────
                     TextFormField(
                       controller: regioncontroller,
+                      inputFormatters: Validators.limit(60),
                       decoration: _dec('Region', Icons.terrain),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty)
-                          return 'Please Enter Region';
-                        if (value.trim().length < 3)
-                          return 'Region must be at least 3 characters';
-                        return null;
-                      },
+                      validator: (value) =>
+                          Validators.place(value, 'region', digits: true),
                     ),
                     const SizedBox(height: 32),
 
@@ -511,11 +483,11 @@ class _AddressSignUpScreenState extends State<AddressSignUpScreen> {
                                   profileimage: widget.profileimage.toString(),
                                   policeimage: widget.policeimage.toString(),
                                   alcohal: widget.alcohal.toString(),
-                                  address: addresscontroller.text.toString(),
-                                  state: statecontroller.text.toString(),
-                                  city: citicontroller.text.toString(),
-                                  pincode: pincodecontroller.text.toString(),
-                                  region: regioncontroller.text.toString(),
+                                  address: addresscontroller.text.trim(),
+                                  state: statecontroller.text.trim(),
+                                  city: citicontroller.text.trim(),
+                                  pincode: pincodecontroller.text.trim(),
+                                  region: regioncontroller.text.trim(),
                                   licenseBackImage: widget.licenseBackImage,
                                   dob: widget.dob,
                                   edob: widget.edob,

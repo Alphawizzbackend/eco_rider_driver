@@ -11,6 +11,9 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:pristine_andaman_driver/utils/open_rides.dart';
+import 'package:pristine_andaman_driver/utils/profile_dates.dart';
+import 'package:pristine_andaman_driver/DrawerPages/Profile/UpdateProfile.dart';
 import 'package:pristine_andaman_driver/DrawerPages/Rides/ride_info_page.dart';
 import 'package:pristine_andaman_driver/DrawerPages/notification_list.dart';
 import 'package:pristine_andaman_driver/Locale/strings_enum.dart';
@@ -79,6 +82,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
           if (result.toString() == 'cancelled') {
             model = null;
             setState(() {});
+            getCurrentInfo();
           }
 
           if (result != null) {
@@ -305,6 +309,26 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
   // Flag to avoid pushing RideInfoPage multiple times simultaneously
   bool _isNavigatingToRideInfo = false;
 
+  /// The next accepted or started ride, shown on the home page.
+  MyRideModel? openRide;
+  String _leftRideId = '';
+
+  void _loadHome() {
+    getSetting();
+    getCount();
+    getTodayInfo();
+    getBookInfo();
+  }
+
+  Future<void> _openRidePage(MyRideModel ride) async {
+    _isNavigatingToRideInfo = true;
+    final result = await Navigator.push(context,
+        MaterialPageRoute(builder: (context) => RideInfoPage(ride)));
+    _isNavigatingToRideInfo = false;
+    if (result == null) _leftRideId = ride.bookingId.toString();
+    if (mounted) getCurrentInfo();
+  }
+
   getCurrentInfo() async {
     print("getCurrentInfo called");
     // Agar already RideInfoPage open hai to dobara push mat karo
@@ -329,12 +353,24 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
       if (response['status'] == true &&
           response["data"] != null &&
           (response["data"] as List).isNotEmpty) {
-        var v = response["data"][0];
-        if (!mounted) return;
+        final rides = sortOpenRides([
+          for (var v in response["data"]) MyRideModel.fromJson(v),
+        ]);
         setState(() {
-          model1 = MyRideModel.fromJson(v);
+          openRide = rides.first;
         });
-        print('Active ride found, navigating to RideInfoPage...');
+        // Only a ride that is near or started opens itself, and only over the
+        // home page. The others wait in My Rides > Upcoming.
+        final now = DateTime.now();
+        final due = rides.where((ride) =>
+            rideOpensItself(ride, now) &&
+            ride.bookingId.toString() != _leftRideId);
+        if (due.isEmpty || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+          _loadHome();
+          return;
+        }
+        model1 = due.first;
+        final openedId = model1!.bookingId.toString();
         _isNavigatingToRideInfo = true;
         var result = await Navigator.push(
           context,
@@ -342,6 +378,8 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         );
         _isNavigatingToRideInfo = false;
         if (!mounted) return;
+        // The driver went back to the home page: do not open it again
+        if (result == null) _leftRideId = openedId;
         // Ride complete / back aane par model1 clear karo or refresh karo
         setState(() {
           model1 = null;
@@ -355,11 +393,9 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         if (!mounted) return;
         setState(() {
           model1 = null;
+          if (response['network_error'] != true) openRide = null;
         });
-        getSetting();
-        getCount();
-        getTodayInfo();
-        getBookInfo();
+        _loadHome();
       }
     } on TimeoutException catch (_) {
       _isNavigatingToRideInfo = false;
@@ -768,6 +804,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
   bool loading = true;
   bool saveStatus = true;
   String walletAccount = "";
+  bool _licenceExpired = false;
   getProfile() async {
     try {
       setState(() {
@@ -820,6 +857,10 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
         reject = data['reject'].toString();
         isVerified = data['is_verified']?.toString() ?? '0';
         refer = data['referral_code'] ?? '';
+        setState(() {
+          _licenceExpired = licenceExpired(
+              data['driving_expire']?.toString(), DateTime.now());
+        });
 
         // Admin ne driver ko deactivate kar diya ho to login page par bhejo
         if (isActive == "0") {
@@ -1125,6 +1166,7 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
             getProfile();
             getTodayInfo();
             getBookInfo();
+            getCurrentInfo();
           }
         },
       ),
@@ -1729,6 +1771,42 @@ class _OfflinePageState extends State<OfflinePage> with WidgetsBindingObserver {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // 2: an expired licence was renewed, the office has to check it
+              if (_licenceExpired || isVerified == '2')
+                Card(
+                  margin: EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  child: ListTile(
+                    dense: true,
+                    leading:
+                        Icon(Icons.warning_amber_rounded, color: Colors.red),
+                    title: Text(_licenceExpired
+                        ? "Your driving licence has expired"
+                        : "Your new driving licence is being checked"),
+                    subtitle: Text(_licenceExpired
+                        ? "Update it in your profile to get new rides."
+                        : "You get new rides when our office has checked it."),
+                    trailing: Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (context) => const UpdateProfile())),
+                  ),
+                ),
+              if (openRide != null)
+                Card(
+                  margin: EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  child: ListTile(
+                    dense: true,
+                    leading:
+                        Icon(Icons.directions_car, color: AppTheme.primaryColor),
+                    title: Text(rideIsStarted(openRide!)
+                        ? "Ride in progress"
+                        : "Upcoming ride"),
+                    subtitle: Text("Pickup: ${pickupText(openRide!)}"),
+                    trailing: Icon(Icons.chevron_right),
+                    onTap: () => _openRidePage(openRide!),
+                  ),
+                ),
               boxHeight(5),
               Card(
                 elevation: 6,

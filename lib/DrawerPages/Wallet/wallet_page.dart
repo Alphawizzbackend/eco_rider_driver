@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:pristine_andaman_driver/Theme/style.dart';
@@ -12,6 +11,7 @@ import 'package:pristine_andaman_driver/utils/colors.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart';
 import 'package:pristine_andaman_driver/utils/widget.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 class WalletPage extends StatefulWidget {
   @override
@@ -50,9 +50,9 @@ class _WalletPageState extends State<WalletPage>
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     _initRazorpay();
-    _bankNameController.text = bankName;
-    _accountNumberController.text = accountNumber;
-    _bankCodeController.text = code;
+    _bankNameController.text = Validators.clean(bankName);
+    _accountNumberController.text = Validators.clean(accountNumber);
+    _bankCodeController.text = Validators.clean(code);
     _loadAll();
   }
 
@@ -182,40 +182,52 @@ class _WalletPageState extends State<WalletPage>
   Future<void> submitWithdraw() async {
     if (withdrawLoading) return;
     FocusScope.of(context).unfocus();
-    if (_bankNameController.text.trim().isEmpty) {
-      _showSnack("Please Enter Bank Name");
-      return;
-    }
-    if (_accountNumberController.text.trim().isEmpty ||
-        _accountNumberController.text.trim().length < 9) {
-      _showSnack("Please Enter Valid Account Number");
-      return;
-    }
-    if (_withdrawAmountController.text.trim().isEmpty) {
-      _showSnack("Please Enter Amount");
-      return;
-    }
-
-    final double? withdrawAmount =
-        double.tryParse(_withdrawAmountController.text.trim());
-    if (withdrawAmount == null || withdrawAmount <= 0) {
-      _showSnack("Please enter a valid amount");
+    // The server pays to the bank account of the profile.
+    if (_bankNameController.text.isEmpty ||
+        _accountNumberController.text.isEmpty) {
+      _showSnack("Please add your bank details in your profile first");
       return;
     }
 
     final double maxWithdraw = totalBal - minimumBal;
-    if (withdrawAmount > maxWithdraw) {
-      _showSnack(maxWithdraw <= 0
-          ? "You have no balance available to withdraw"
-          : "You can withdraw only \u{20B9}${maxWithdraw.floor()}");
+    if (maxWithdraw < 1) {
+      _showSnack("You have no balance available to withdraw");
       return;
     }
+    final wrong = Validators.amount(_withdrawAmountController.text,
+        max: maxWithdraw,
+        tooMuch: "You can withdraw only \u{20B9}${maxWithdraw.floor()}");
+    if (wrong != null) {
+      _showSnack(wrong);
+      return;
+    }
+
+    final String amount = _withdrawAmountController.text.trim();
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Withdraw money?"),
+        content: Text("\u{20B9}$amount will be sent to\n"
+            "${_bankNameController.text}\n"
+            "Account ${_accountNumberController.text}\n\n"
+            "You cannot take the request back."),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text("Cancel")),
+          TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text("Withdraw")),
+        ],
+      ),
+    );
+    if (yes != true || !mounted || withdrawLoading) return;
 
     try {
       setState(() => withdrawLoading = true);
       Map params = {
         "driver_id": curUserId.toString(),
-        "amount": _withdrawAmountController.text.trim(),
+        "amount": amount,
       };
       Map response = await apiBase.postAPICall(
           Uri.parse(baseUrl1 + "Authentication/send_windraw_request"), params);
@@ -249,13 +261,9 @@ class _WalletPageState extends State<WalletPage>
       return;
     }
     final amountText = _amountController.text.trim();
-    if (amountText.isEmpty) {
-      _showSnack("Please enter an amount");
-      return;
-    }
-    final double? amount = double.tryParse(amountText);
-    if (amount == null || amount <= 0) {
-      _showSnack("Please enter a valid amount");
+    final wrong = Validators.amount(amountText, max: 50000);
+    if (wrong != null) {
+      _showSnack(wrong);
       return;
     }
 
@@ -726,7 +734,7 @@ class _WalletPageState extends State<WalletPage>
               fontWeight: FontWeight.w500,
             ),
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: Validators.digits(9),
             decoration: _fieldDecoration(
               getTranslated(context, "Enteramonut") ?? "Enter Amount",
               prefixIcon: Icons.currency_rupee,
@@ -797,6 +805,7 @@ class _WalletPageState extends State<WalletPage>
           const SizedBox(height: 16),
           TextField(
             controller: _bankNameController,
+            readOnly: true,
             cursorColor: AppTheme.primaryColor,
             style: const TextStyle(fontSize: 15),
             decoration: _fieldDecoration(
@@ -807,10 +816,9 @@ class _WalletPageState extends State<WalletPage>
           const SizedBox(height: 12),
           TextField(
             controller: _accountNumberController,
+            readOnly: true,
             cursorColor: AppTheme.primaryColor,
             style: const TextStyle(fontSize: 15),
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: _fieldDecoration(
               getTranslated(context, "ACC_NUM") ?? "Account Number",
               prefixIcon: Icons.numbers_rounded,
@@ -819,9 +827,9 @@ class _WalletPageState extends State<WalletPage>
           const SizedBox(height: 12),
           TextField(
             controller: _bankCodeController,
+            readOnly: true,
             cursorColor: AppTheme.primaryColor,
             style: const TextStyle(fontSize: 15),
-            textCapitalization: TextCapitalization.characters,
             decoration: _fieldDecoration(
               getTranslated(context, "BANK_CODE") ?? "IFSC Code",
               prefixIcon: Icons.code_rounded,
@@ -833,7 +841,7 @@ class _WalletPageState extends State<WalletPage>
             cursorColor: AppTheme.primaryColor,
             style: const TextStyle(fontSize: 15),
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: Validators.digits(9),
             decoration: _fieldDecoration(
               getTranslated(context, "ENTER_AMOUNT_TO_TRANSFER") ??
                   "Enter Withdraw Amount",

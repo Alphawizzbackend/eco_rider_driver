@@ -12,6 +12,7 @@ import '../../Api/apihelper.dart';
 import '../../utils/PushNotificationService.dart';
 import '../../utils/colors.dart';
 import 'signup_draft.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 class BankDetailsScr extends StatefulWidget {
   String? name;
@@ -248,26 +249,10 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
                       // ── Bank Name ─────────────────────────────────────────
                       TextFormField(
                         controller: banknameC,
+                        inputFormatters: Validators.limit(60),
                         textCapitalization: TextCapitalization.words,
                         decoration: _dec('Bank Name', Icons.account_balance),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty)
-                            return 'Please Enter Bank Name';
-                          final v = value.trim();
-                          if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(v))
-                            return 'Bank Name must contain only letters';
-                          if (v.length < 3)
-                            return 'Please enter a valid Bank Name';
-                          // reject if all characters are the same (e.g. "aaaaaaa")
-                          if (RegExp(r'^(.)\1+$')
-                              .hasMatch(v.replaceAll(' ', '')))
-                            return 'Please enter a valid Bank Name';
-                          if (v
-                              .split(RegExp(r'\s+'))
-                              .every((w) => w.length < 2))
-                            return 'Please enter the full Bank Name';
-                          return null;
-                        },
+                        validator: (value) => Validators.place(value, 'bank name', digits: true),
                       ),
                       const SizedBox(height: 8),
 
@@ -275,23 +260,11 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
                       TextFormField(
                         keyboardType: TextInputType.number,
                         controller: accountNumberC,
+                        inputFormatters: Validators.digits(18),
                         maxLength: 18,
                         decoration: _dec(
                             'Account Number', Icons.account_balance_wallet),
-                        validator: (value) {
-                          if (value == null || value.isEmpty)
-                            return 'Please Enter Account Number';
-                          if (!RegExp(r'^[0-9]+$').hasMatch(value))
-                            return 'Account Number must contain only digits';
-                          if (value.length < 9)
-                            return 'Account Number must be at least 9 digits';
-                          if (value.length > 18)
-                            return 'Account Number must not exceed 18 digits';
-                          // reject all same digits (e.g. 111111111, 000000000)
-                          if (RegExp(r'^(.)\1+$').hasMatch(value))
-                            return 'Please enter a valid Account Number';
-                          return null;
-                        },
+                        validator: Validators.accountNumber,
                       ),
                       const SizedBox(height: 8),
 
@@ -302,20 +275,7 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
                         controller: ifscC,
                         decoration:
                             _dec('IFSC Code', Icons.account_balance_outlined),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty)
-                            return 'Please Enter IFSC Code';
-                          final v = value.trim().toUpperCase();
-                          if (v.length != 11)
-                            return 'IFSC Code must be exactly 11 characters';
-                          if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(v))
-                            return 'Invalid IFSC (e.g. SBIN0001234 — 4 letters, 0, 6 alphanumeric)';
-                          // reject all same chars after prefix
-                          final suffix = v.substring(5);
-                          if (RegExp(r'^(.)\1+$').hasMatch(suffix))
-                            return 'Please enter a valid IFSC Code';
-                          return null;
-                        },
+                        validator: Validators.ifsc,
                       ),
                       const SizedBox(height: 8),
 
@@ -324,31 +284,18 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
                         maxLength: 50,
                         controller: upiIdC,
                         decoration: _dec('UPI Id', Icons.payment, req: false),
-                        validator: (value) {
-                          if (value != null && value.trim().isNotEmpty) {
-                            final v = value.trim();
-                            // UPI format: localpart@psp  (e.g. name@okaxis, 9876543210@paytm)
-                            if (!RegExp(r'^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$')
-                                .hasMatch(v))
-                              return 'Invalid UPI ID — format: name@bank (e.g. abc@okaxis)';
-                            final parts = v.split('@');
-                            if (parts[0].length < 2)
-                              return 'UPI ID handle is too short';
-                            if (parts[1].length < 2)
-                              return 'UPI bank suffix is too short';
-                          }
-                          return null;
-                        },
+                        validator: Validators.upi,
                       ),
                       const SizedBox(height: 8),
 
                       // ── Referral Code ─────────────────────────────────────
                       TextFormField(
-                        maxLength: 18,
+                        maxLength: 11,
                         controller: referralNumberc,
                         decoration: _dec(
                             'Referral Code (Optional)', Icons.card_giftcard,
                             req: false),
+                        validator: Validators.referralCode,
                       ),
                       const SizedBox(height: 32),
 
@@ -417,7 +364,7 @@ class _BankDetailsScrState extends State<BankDetailsScr> {
       'city': widget.city.toString(),
       'pin_code': widget.pincode.toString(),
       'bank_name': banknameC.text.trim(),
-      'account_number': accountNumberC.text.toString(),
+      'account_number': accountNumberC.text.trim(),
       'license_no': widget.licenseNo.toString(),
       'ifsc_code': ifscC.text.trim().toUpperCase(),
       'upi_id': upiIdC.text.trim(),

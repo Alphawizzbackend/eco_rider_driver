@@ -26,6 +26,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sizer/sizer.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../ContactUs/ChatScreen.dart';
+import 'package:pristine_andaman_driver/utils/open_rides.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 Timer? timer;
 
@@ -85,7 +87,7 @@ class _RideInfoPageState extends State<RideInfoPage>
         request.fields["driver_id"] = curUserId ?? '';
         request.fields["accept_reject"] = status1.toString();
         request.fields["booking_id"] = bookingId;
-        request.fields["otp"] = otpController.text.toString();
+        request.fields["otp"] = otpController.text.trim();
 
         for (var img in localSelectedImages) {
           try {
@@ -103,6 +105,16 @@ class _RideInfoPageState extends State<RideInfoPage>
               contentType: contentType,
             ));
           } catch (e) {}
+        }
+
+        if (request.files.length < localSelectedImages.length) {
+          setState(() {
+            acceptStatus = false;
+          });
+          setSnackbar(
+              "A photo could not be read. Please take the photos again.",
+              context);
+          return;
         }
 
         var streamedResponse =
@@ -334,7 +346,7 @@ class _RideInfoPageState extends State<RideInfoPage>
         request.fields['driver_id'] = curUserId ?? '';
         request.fields['accept_reject'] = status1;
         request.fields['booking_id'] = bookingId;
-        request.fields['otp'] = otpController.text.toString();
+        request.fields['otp'] = otpController.text.trim();
         request.fields['extra_time'] = getExtraTime();
 
         // for (var img in uploadedImages) {
@@ -371,6 +383,16 @@ class _RideInfoPageState extends State<RideInfoPage>
           } catch (e) {}
         }
 
+        if (request.files.length < selectedImages.length) {
+          setState(() {
+            acceptStatus = false;
+          });
+          setSnackbar(
+              "A photo could not be read. Please take the photos again.",
+              context);
+          return;
+        }
+
         try {
           // Add timeouts so the UI doesn't wait indefinitely
           var streamedResponse =
@@ -388,7 +410,9 @@ class _RideInfoPageState extends State<RideInfoPage>
             Navigator.pop(context, true);
             showDialog(
               context: context,
-              builder: (context) => CompleteRideDialog(widget.model),
+              builder: (context) => CompleteRideDialog(widget.model,
+                  collectInCash:
+                      num.tryParse('${jsonResponse['collect_in_cash']}') ?? 0),
             );
           } else {
             UI.setSnackBar(msg.isEmpty ? "Something went wrong" : msg, context);
@@ -774,6 +798,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                           TextFormField(
                             keyboardType: TextInputType.number,
                             maxLength: 4,
+                            inputFormatters: Validators.digits(4),
                             cursorColor: MyColorName.primaryLite,
                             style: TextStyle(color: Colors.black),
                             decoration: InputDecoration(
@@ -823,7 +848,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                                         msg: "OTP is required");
                                     return;
                                   }
-                                  if (enteredOtp.length < 4) {
+                                  if (Validators.otp(enteredOtp, 4) != null) {
                                     Fluttertoast.showToast(
                                         msg: "Please enter 4 digit OTP");
                                     return;
@@ -890,6 +915,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                           TextFormField(
                             keyboardType: TextInputType.number,
                             maxLength: 4,
+                            inputFormatters: Validators.digits(4),
                             cursorColor: MyColorName.primaryLite,
                             decoration: InputDecoration(
                                 counterText: "",
@@ -938,7 +964,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                                         msg: "OTP is required");
                                     return;
                                   }
-                                  if (enteredOtp.length < 4) {
+                                  if (Validators.otp(enteredOtp, 4) != null) {
                                     Fluttertoast.showToast(
                                         msg: "Please enter 4 digit OTP");
                                     return;
@@ -975,7 +1001,7 @@ class _RideInfoPageState extends State<RideInfoPage>
   cancelStatus(String bookingId, status1) async {
     await App.init();
     isNetwork = await isNetworkAvailable();
-    if (reasonList.isEmpty) {
+    if (reasonList.isEmpty || indexReason < 0) {
       setSnackbar("Please select a reason", context);
       getReason();
     } else if (isNetwork) {
@@ -1029,7 +1055,7 @@ class _RideInfoPageState extends State<RideInfoPage>
             reasonList = [
               for (var v in response['data']) new ReasonModel.fromJson(v)
             ];
-            indexReason = 0;
+            indexReason = -1;
           });
         }
       } catch (_) {
@@ -1151,7 +1177,7 @@ class _RideInfoPageState extends State<RideInfoPage>
   }
 
   bool showMore = false;
-  int indexReason = 0;
+  int indexReason = -1; // Nothing chosen yet
   PersistentBottomSheetController? persistentBottomSheetController1;
   GlobalKey<ScaffoldState> scaffoldKey = new GlobalKey<ScaffoldState>();
 
@@ -1277,6 +1303,10 @@ class _RideInfoPageState extends State<RideInfoPage>
                     child: InkWell(
                   onTap: () {
                     if (isLoading) return;
+                    if (reasonList.isNotEmpty && indexReason < 0) {
+                      Fluttertoast.showToast(msg: "Please select a reason");
+                      return;
+                    }
                     persistentBottomSheetController1?.setState?.call(() {
                       isLoading = true; // sirf yaha change
                     });
@@ -1347,9 +1377,8 @@ class _RideInfoPageState extends State<RideInfoPage>
     var theme = Theme.of(context);
     return SafeArea(
       child: WillPopScope(
-        onWillPop: () async {
-          return false;
-        },
+        // A started ride has to be completed, before that Back leads to the home page
+        onWillPop: () async => !rideIsStarted(widget.model),
         child: Scaffold(
           key: scaffoldKey,
           backgroundColor: Colors.transparent,
@@ -1402,6 +1431,24 @@ class _RideInfoPageState extends State<RideInfoPage>
                                       : Center(
                                           child: CircularProgressIndicator()),
                                 ),
+                                if (!rideIsStarted(widget.model))
+                                  Align(
+                                    alignment: Alignment.topLeft,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(8),
+                                      child: CircleAvatar(
+                                        backgroundColor:
+                                            MyColorName.primaryLite,
+                                        child: IconButton(
+                                          tooltip: 'Back',
+                                          color: Colors.white,
+                                          icon: const Icon(Icons.arrow_back),
+                                          onPressed: () =>
+                                              Navigator.maybePop(context),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 widget.model.acceptReject != "3"
                                     ? Align(
                                         alignment: Alignment.topRight,
@@ -1675,7 +1722,7 @@ class _RideInfoPageState extends State<RideInfoPage>
                                         Spacer(flex: 2),
                                         //anjali2 bbb
                                         Text(
-                                          getTranslated(context, "BOOKED_ON")!,
+                                          getTranslated(context, "PICKUP")!,
                                           style: theme.textTheme.bodySmall,
                                         ),
                                         Spacer(),
@@ -2024,13 +2071,17 @@ class _RideInfoPageState extends State<RideInfoPage>
                                     ),
                                     Spacer(flex: 2),
                                     Text(
-                                      getTranslated(context, "BOOKED_ON")!,
+                                      getTranslated(context, "PICKUP")!,
                                       style: theme.textTheme.bodyLarge,
                                     ),
                                     Spacer(),
-                                    Text(
-                                      '${formatPickupDateTime(widget.model.pickupDate, widget.model.pickupTime)}',
-                                      style: theme.textTheme.bodyMedium,
+                                    // One line on narrow phones too: the box has a fixed height
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        '${formatPickupDateTime(widget.model.pickupDate, widget.model.pickupTime)}',
+                                        style: theme.textTheme.bodyMedium,
+                                      ),
                                     ),
                                   ],
                                 ),

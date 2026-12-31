@@ -52,8 +52,13 @@ void _startApp() async {
   MobileAds.instance.initialize();
   String? locale = prefs.getString('locale');
   bool? isDark = prefs.getBool('theme');
-  await Firebase.initializeApp();
-  FirebaseMessaging.onBackgroundMessage(myForgroundMessageHandler);
+  // Without the Firebase setup there are no push messages, but the app still has to start.
+  try {
+    await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(myForgroundMessageHandler);
+  } catch (e) {
+    debugPrint('Push messages are off: $e');
+  }
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
     systemNavigationBarColor: Colors.transparent,
     statusBarColor: Colors.white,
