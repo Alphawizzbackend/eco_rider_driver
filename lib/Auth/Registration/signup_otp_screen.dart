@@ -14,6 +14,7 @@ import '../../utils/colors.dart';
 import '../../utils/test_otp.dart';
 import '../auth_widgets.dart';
 import 'signUp.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 class SignupOtpScreen extends StatefulWidget {
   final String mobile;
@@ -208,6 +209,7 @@ class _SignupOtpScreenState extends State<SignupOtpScreen> {
               PinCodeTextField(
                 appContext: context,
                 length: otpLength,
+                inputFormatters: Validators.digits(otpLength),
                 keyboardType: TextInputType.number,
                 controller: _otpController,
                 // Disposed by this screen.

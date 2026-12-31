@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pristine_andaman_driver/Auth/ForgotPassword/forgot_password_screen.dart';
@@ -13,6 +14,7 @@ import '../../../utils/common.dart';
 import '../../../utils/constant.dart';
 import '../../../utils/new_utils/ui.dart';
 import '../../Verification/UI/verification_page.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 /// Login with mobile number and OTP, or with email and password.
 class LoginScreen extends StatefulWidget {
@@ -262,10 +264,9 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         children: [
           TextFormField(
-            maxLength: 10,
             controller: mobilecontroller,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: Validators.mobileInput,
             autofillHints: const [AutofillHints.telephoneNumberNational],
             cursorColor: MyColorName.primaryLite,
             decoration: authDecoration('Mobile Number', Icons.call),
@@ -327,19 +328,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _forgotPassword() {
     setState(() => _error = null);
-    final email = emailC.text.trim();
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => ForgotPasswordScreen(
-            identifier: validateEmail(email) == null ? email : ''),
-      ),
+      MaterialPageRoute(builder: (context) => const ForgotPasswordScreen()),
     );
   }
 
   /// Sends one login request. Null when there is no answer to use.
   Future<Map?> _request(GlobalKey<FormState> form, String endpoint,
-      Future<Map<String, String>> Function() data) async {
+      Future<Map<String, String>> Function() data,
+      {Future<Map> Function()? onMissing}) async {
     if (isLoading || !form.currentState!.validate()) return null;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -352,8 +350,14 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _hasInternet = false);
         return null;
       }
-      final response =
+      Map response =
           await apiBase.postAPICall(Uri.parse(baseUrl + endpoint), await data());
+      // The old server answers an unknown address with an error page.
+      if (!kReleaseMode &&
+          onMissing != null &&
+          response['message'] == 'Something went wrong') {
+        response = await onMissing();
+      }
       if (!mounted) return null;
       if (response['status'] == true) return response;
       if (!showWaitForApproval(context, response)) {
@@ -388,7 +392,14 @@ class _LoginScreenState extends State<LoginScreen> {
               "password": passwordC.text,
               "device_id": await currentDeviceId(),
               "fcm_id": await currentFcmToken(),
-            });
+            },
+        // Tests on the old server, which has this login at another address.
+        onMissing: () async => await apiBase.postAPICall(
+                Uri.parse('${serverRoot}api/Authentication/api_driverlogin'), {
+              "user_email": emailC.text.trim(),
+              "password": passwordC.text,
+              "firebaseToken": await currentFcmToken(),
+            }));
     if (response == null || !mounted) return;
     TextInput.finishAutofillContext();
     await completeDriverLogin(context, response);

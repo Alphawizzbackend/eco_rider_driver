@@ -18,7 +18,10 @@ import '../DrawerPages/Home/offline_page.dart';
 class CompleteRideDialog extends StatefulWidget {
   MyRideModel model;
 
-  CompleteRideDialog(this.model);
+  /// The overtime of a ride that was paid before: the driver collects it.
+  final num collectInCash;
+
+  CompleteRideDialog(this.model, {this.collectInCash = 0});
   @override
   _CompleteRideDialogState createState() => _CompleteRideDialogState();
 }
@@ -177,6 +180,23 @@ class _CompleteRideDialogState extends State<CompleteRideDialog> {
                         ),
                       ],
                     ),
+                    if (widget.collectInCash > 0)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(top: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.orange[50],
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.orange),
+                        ),
+                        child: Text(
+                          'Please collect \u{20B9}${widget.collectInCash} in cash '
+                          'from the customer for the overtime.',
+                          style: const TextStyle(
+                              color: Colors.black, fontWeight: FontWeight.bold),
+                        ),
+                      ),
 
                     const SizedBox(height: 16),
                     const Divider(height: 1),

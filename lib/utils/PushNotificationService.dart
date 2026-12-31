@@ -275,6 +275,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -320,6 +321,11 @@ class PushNotificationService {
   Future<void> get permissionAnswered => _permissionAnswered.future;
 
   Future initialise() async {
+    // The app was built without the Firebase setup: there are no push messages.
+    if (Firebase.apps.isEmpty) {
+      _permissionAnswered.complete();
+      return;
+    }
     try {
       await messaging.requestPermission(
         alert: true,

@@ -8,8 +8,9 @@ import '../utils/colors.dart';
 import '../utils/common.dart';
 import '../utils/constant.dart';
 import '../utils/new_utils/ui.dart';
+import '../utils/test_otp.dart';
 
-const int otpLength = 6;
+int get otpLength => TestOtp.length;
 
 String? validateMobile(String? value) {
   final v = (value ?? '').trim();

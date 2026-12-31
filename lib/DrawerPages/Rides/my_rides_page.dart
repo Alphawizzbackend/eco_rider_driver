@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:pristine_andaman_driver/DrawerPages/Rides/ride_info_new.dart';
+import 'package:pristine_andaman_driver/DrawerPages/Rides/ride_info_page.dart';
 import 'package:pristine_andaman_driver/Model/my_ride_model.dart';
 import 'package:pristine_andaman_driver/Theme/style.dart';
 import 'package:pristine_andaman_driver/utils/ApiBaseHelper.dart';
 import 'package:pristine_andaman_driver/utils/Session.dart';
 import 'package:pristine_andaman_driver/utils/colors.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart';
+import 'package:pristine_andaman_driver/utils/open_rides.dart';
 import 'package:pristine_andaman_driver/utils/widget.dart';
 import 'package:sizer/sizer.dart';
 
@@ -47,8 +49,13 @@ class _MyRidesPageState extends State<MyRidesPage> {
         "driver_id": curUserId,
         "type": type,
       };
+      // Upcoming: the accepted and started rides, as the home page loads them
       Map response = await apiBase.postAPICall(
-          Uri.parse(baseUrl1 + "Payment/get_all_complete"), params);
+          Uri.parse(baseUrl1 +
+              (type == "1"
+                  ? "Payment/get_driver_booking_ride"
+                  : "Payment/get_all_complete")),
+          params);
       if (request != _request) return;
       setState(() {
         loading = false;
@@ -59,6 +66,11 @@ class _MyRidesPageState extends State<MyRidesPage> {
           setState(() {
             selectedFil = "All";
             rideList.add(MyRideModel.fromJson(v));
+          });
+        }
+        if (type == "1") {
+          setState(() {
+            rideList = sortOpenRides(rideList);
           });
         }
       } else {
@@ -121,7 +133,7 @@ class _MyRidesPageState extends State<MyRidesPage> {
         backgroundColor: Colors.white,
         appBar: AppBar(
           leading: InkWell(
-            onTap: () => Navigator.pop(context),
+            onTap: () => Navigator.pop(context, true),
             child: Icon(
               Icons.arrow_back_ios,
               size: 20,
@@ -288,6 +300,41 @@ class _MyRidesPageState extends State<MyRidesPage> {
                 ),
                 child: Row(
                   children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () {
+                          setState(() {
+                            selected = 1;
+                          });
+                          getRides("1");
+                        },
+                        child: Container(
+                          height: getHeight(49),
+                          decoration: selected == 1
+                              ? BoxDecoration(
+                                  boxShadow: [
+                                      BoxShadow(
+                                        color: Color.fromARGB(52, 244, 67, 54),
+                                        offset: Offset(0.0, 0.0),
+                                        blurRadius: 8.0,
+                                      )
+                                    ],
+                                  borderRadius: BorderRadius.circular(5),
+                                  color: MyColorName.primaryLite)
+                              : BoxDecoration(),
+                          child: Center(
+                            child: text(
+                              "Upcoming",
+                              fontFamily: fontSemibold,
+                              fontSize: 16.sp,
+                              textColor: selected == 1
+                                  ? Colors.white
+                                  : MyColorName.primaryLite,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     Expanded(
                       child: InkWell(
                         onTap: () {
@@ -609,37 +656,17 @@ class _MyRidesPageState extends State<MyRidesPage> {
                           itemBuilder: (context, index) => rideList[index].show!
                               ? GestureDetector(
                                   onTap: () async {
-                                    if (rideList[index].bookingType ==
-                                            'schedule' &&
-                                        selected == 1) {
-                                      // Parse the pickup date
-                                      DateTime pickupDate =
-                                          DateFormat("dd MMM, yyyy").parse(
-                                              rideList[index]
-                                                  .pickupDate
-                                                  .toString());
-                                      DateTime currentDate = DateTime.now();
-// Compare only the year, month, and day
-//                                         if (pickupDate.year == currentDate.year &&
-//                                             pickupDate.month == currentDate.month &&
-//                                             pickupDate.day == currentDate.day)
-                                      Navigator.push(
+                                    if (selected == 1) {
+                                      await Navigator.push(
                                           context,
                                           MaterialPageRoute(
-                                            builder: (context) => OfflinePage(
-                                                rideList[index].bookingId ??
-                                                    ''),
-                                          ));
-                                      // }else{
-                                      //   var result = await     Navigator.push(
-                                      //       context,
-                                      //       MaterialPageRoute(
-                                      //           builder: (context) =>
-                                      //               RideInfoNew(rideList[index], complete: selected)
-                                      //         // RideInfoPage(rideList[index], check: rideList[index].acceptReject != "3" ? null : "yes",)
-                                      //       ));
-                                      // }
-                                      // Navigator.pushReplacement(context, MaterialPageRoute(builder: (context)=> OfflinePage(rideList[index].bookingId ?? '')));
+                                              builder: (context) =>
+                                                  RideInfoPage(
+                                                      rideList[index])));
+                                      if (mounted && selected == 1) {
+                                        getRides("1");
+                                      }
+                                      return;
                                     } else {
                                       var result = await Navigator.push(
                                           context,
@@ -817,6 +844,14 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                                                           fontSize:
                                                                               14),
                                                                     )
+                                                                  : selected == 1
+                                                                      ? Text(
+                                                                          rideIsStarted(rideList[index]) ? "Started" : "Accepted",
+                                                                          style: theme.textTheme.titleMedium!.copyWith(
+                                                                              color: Colors.green,
+                                                                              fontWeight: FontWeight.bold,
+                                                                              fontSize: 14),
+                                                                        )
                                                                   : Text(
                                                                       "Cancelled",
                                                                       style: theme.textTheme.titleMedium!.copyWith(
@@ -836,7 +871,9 @@ class _MyRidesPageState extends State<MyRidesPage> {
                                                         children: [
                                                           Expanded(
                                                             child: Text(
-                                                            'Pick Date - ${rideList[index].pickupDate} ${rideList[index].pickupTime}',
+                                                            selected == 1
+                                                                ? 'Pickup - ${pickupText(rideList[index])}'
+                                                                : 'Pick Date - ${rideList[index].pickupDate} ${rideList[index].pickupTime}',
                                                             maxLines: 2,
                                                             overflow: TextOverflow.ellipsis,
                                                             style: theme

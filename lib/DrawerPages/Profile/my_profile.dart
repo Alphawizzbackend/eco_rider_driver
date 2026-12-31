@@ -25,6 +25,7 @@ import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 
 import '../../utils/new_utils/ui.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 class MyProfilePage extends StatefulWidget {
   final String? isActive;
@@ -957,40 +958,19 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                       "Please Wait For Review", context);
                                 }
                               : () {
-                                  if (mobileCon.text == "" ||
-                                      mobileCon.text.length != 10) {
-                                    setSnackbar(
-                                        "Please Enter Valid Mobile Number",
-                                        context);
-                                    return;
-                                  }
-                                  if (validateField(nameCon.text,
-                                          "Please Enter Full Name") !=
-                                      null) {
-                                    setSnackbar(
-                                        "Please Enter Full Name", context);
-                                    return;
-                                  }
-                                  if (emerMobileCon.text.length > 0 &&
-                                      emerMobileCon.text.length != 10) {
-                                    setSnackbar(
-                                        "Please Enter Valid Emergency Mobile Number",
-                                        context);
-                                    return;
-                                  }
-                                  if (emerEmailCon.text.length > 0 &&
-                                      validateEmail(
-                                              emerEmailCon.text,
-                                              ' Please Enter Valid Email',
-                                              'Please Enter Valid Email') !=
-                                          null) {
-                                    setSnackbar(
-                                        validateEmail(
-                                                emerEmailCon.text,
-                                                'Please Enter Valid Email',
-                                                'Please Enter Valid Email')
-                                            .toString(),
-                                        context);
+                                  // The emergency fields cannot be changed here.
+                                  final wrong = Validators.ifChanged(
+                                          mobileCon.text,
+                                          model?.phone,
+                                          Validators.mobile) ??
+                                      Validators.ifChanged(nameCon.text,
+                                          model?.userName, Validators.name) ??
+                                      Validators.ifChanged(
+                                          emailCon.text,
+                                          model?.email,
+                                          Validators.emergencyEmail);
+                                  if (wrong != null) {
+                                    setSnackbar(wrong, context);
                                     return;
                                   }
                                   setState(() {
@@ -1106,8 +1086,8 @@ class _MyProfilePageState extends State<MyProfilePage> {
           "account_number": accountCon.text,
           "ifsc_code": codeCon.text,
           "bank_name": bankCon.text,
-          "user_fullname": nameCon.text,
-          "user_phone": mobileCon.text,
+          "user_fullname": nameCon.text.trim(),
+          "user_phone": mobileCon.text.trim(),
           "car_no": vehicleCon.text,
           "car_type": cabId,
           "car_model": modelId,
@@ -1304,7 +1284,10 @@ class _MyProfilePageState extends State<MyProfilePage> {
               onTap: () async {
                 Navigator.pop(context);
                 final XFile? pickedFile =
-                    await _picker.pickImage(source: ImageSource.camera);
+                    await _picker.pickImage(
+                        source: ImageSource.camera,
+                        maxWidth: 1600,
+                        imageQuality: 75);
 
                 if (pickedFile != null) {
                   _updateImage(File(pickedFile.path));
@@ -1317,7 +1300,10 @@ class _MyProfilePageState extends State<MyProfilePage> {
               onTap: () async {
                 Navigator.pop(context);
                 final XFile? pickedFile =
-                    await _picker.pickImage(source: ImageSource.gallery);
+                    await _picker.pickImage(
+                        source: ImageSource.gallery,
+                        maxWidth: 1600,
+                        imageQuality: 75);
 
                 if (pickedFile != null) {
                   _updateImage(File(pickedFile.path));

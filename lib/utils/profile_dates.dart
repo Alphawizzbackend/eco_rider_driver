@@ -23,6 +23,15 @@ String profileDateForDisplay(String? value) => _convert(value, _shown);
 /// The same date as the server expects it.
 String profileDateForApi(String? value) => _convert(value, _api);
 
+/// Whether the server sends no new rides because of this licence date. The
+/// expiry date itself is the last valid day; without a date nothing is refused.
+bool licenceExpired(String? value, DateTime now) {
+  final date = DateTime.tryParse(value?.trim() ?? '');
+  return date != null &&
+      date.year > 1900 &&
+      date.isBefore(DateTime(now.year, now.month, now.day));
+}
+
 String _convert(String? value, String format) {
   final date = _parse(value?.trim() ?? '');
   return date == null ? '' : DateFormat(format).format(date);

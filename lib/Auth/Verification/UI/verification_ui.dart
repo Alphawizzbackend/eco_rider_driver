@@ -14,6 +14,7 @@ import 'package:pristine_andaman_driver/utils/constant.dart';
 import 'package:pristine_andaman_driver/utils/new_utils/ui.dart';
 import 'package:pristine_andaman_driver/utils/test_otp.dart';
 import 'package:sizer/sizer.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 class VerificationUI extends StatefulWidget {
   final VerificationInteractor verificationInteractor;
@@ -143,6 +144,7 @@ class _VerificationUIState extends State<VerificationUI> {
               PinCodeTextField(
                 appContext: context,
                 length: otpLength,
+                inputFormatters: Validators.digits(otpLength),
                 keyboardType: TextInputType.number,
                 controller: _otpController,
                 // Disposed by this screen.

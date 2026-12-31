@@ -16,6 +16,7 @@ import 'package:pristine_andaman_driver/Auth/Registration/signup_phone_screen.da
 import 'package:pristine_andaman_driver/Auth/Verification/UI/verification_page.dart';
 import 'package:pristine_andaman_driver/Auth/auth_widgets.dart';
 import 'package:pristine_andaman_driver/utils/auth_session.dart';
+import 'package:pristine_andaman_driver/utils/test_otp.dart';
 import 'package:pristine_andaman_driver/utils/common.dart';
 import 'package:pristine_andaman_driver/utils/constant.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -256,12 +257,100 @@ void main() {
     expect(find.textContaining('Test OTP'), findsNothing);
   });
 
+  loginTest('old server: its 4 digit OTP is shown and can be sent', (t) async {
+    addTearDown(() => TestOtp.code.value = null);
+    answers['send_otp_driver'] = (
+      200,
+      {'status': true, 'message': 'Otp Sent Succesfully', 'otp': 4321}
+    );
+    await open(t, const LoginScreen());
+    await t.enterText(find.byType(TextFormField), '9100000001');
+    await t.tap(button('Send OTP'));
+    await settle(t);
+    expect(find.text('Test OTP: 4321'), findsOneWidget);
+    expect(find.textContaining('4-digit OTP'), findsOneWidget);
+
+    answers['verify_otp_driver'] =
+        (200, {'status': false, 'message': 'Invalid OTP'});
+    await t.enterText(find.byType(TextFormField), '4321');
+    await t.pump();
+    await t.tap(find.textContaining(RegExp('verify', caseSensitive: false)).last);
+    await settle(t);
+    expect(sent.last.bodyFields['otp'], '4321');
+  });
+
+  loginTest('old server: email login uses its own address', (t) async {
+    // The helper gives this message for an error page of the old server.
+    answers['login_driver'] =
+        (500, {'status': false, 'message': 'Something went wrong'});
+    answers['api_driverlogin'] =
+        (200, {'status': false, 'message': 'incorrect password'});
+    await openEmailLogin(t);
+    await t.enterText(find.byType(TextFormField).first, 'a@test.com');
+    await t.enterText(find.byType(TextFormField).last, 'Secret123');
+    await t.tap(button('Login'));
+    await settle(t);
+    expect(find.text('incorrect password'), findsOneWidget);
+    expect(sent.last.url.toString(),
+        endsWith('/api/Authentication/api_driverlogin'));
+    expect(sent.last.bodyFields['user_email'], 'a@test.com');
+    expect(sent.last.bodyFields['password'], 'Secret123');
+
+    answers['api_driverlogin'] = (
+      200,
+      {
+        'status': true,
+        'message': 'User login successful.',
+        'data': {'id': '77'}
+      }
+    );
+    await t.tap(button('Login'));
+    await settle(t);
+    expect(find.text('HOME PAGE'), findsOneWidget);
+  });
+
+  loginTest('old server: forgot password shows the OTP and saves', (t) async {
+    addTearDown(() => TestOtp.code.value = null);
+    // The helper gives this message for an error page of the old server.
+    answers['forgot_password_driver'] =
+        (500, {'status': false, 'message': 'Something went wrong'});
+    answers['send_otp_driver'] = (
+      200,
+      {'status': true, 'message': 'Otp Sent Succesfully', 'otp': 4321}
+    );
+    answers['verify_otp_driver'] =
+        (200, {'status': true, 'message': 'Otp Verify Succesfully'});
+    answers['api_driverforgotpassword'] =
+        (200, {'status': true, 'message': 'User Password Updated Successfully.'});
+    await open(t, const ForgotPasswordScreen());
+    await t.enterText(find.byType(TextFormField), '9100000001');
+    await t.tap(button('Send OTP'));
+    await t.pump(const Duration(seconds: 9));
+    await settle(t);
+    expect(find.text('Test OTP: 4321'), findsOneWidget);
+    await t.enterText(find.byType(TextFormField), '4321');
+    await t.tap(button('Verify OTP'));
+    await settle(t);
+    expect(sent.last.bodyFields['otp'], '4321');
+    await t.enterText(find.byType(TextFormField).first, 'NewPass123');
+    await t.enterText(find.byType(TextFormField).last, 'NewPass123');
+    await t.tap(button('Save Password'));
+    await settle(t);
+    expect(sent.last.url.toString(),
+        endsWith('/api/Authentication/api_driverforgotpassword'));
+    expect(sent.last.bodyFields,
+        {'user_phone': '9100000001', 'password': 'NewPass123'});
+  });
+
   loginTest('forgot password: identifier, OTP, new password', (t) async {
     await open(t, const ForgotPasswordScreen());
     await t.tap(button('Send OTP'));
     await settle(t);
-    expect(find.text('Please enter your email or mobile number'),
-        findsOneWidget);
+    expect(find.text('Please enter the mobile number'), findsOneWidget);
+    await t.enterText(find.byType(TextFormField), 'ann@cust.test');
+    await t.tap(button('Send OTP'));
+    await settle(t);
+    expect(sent, isEmpty);
 
     answers['forgot_password_driver'] = (
       200,

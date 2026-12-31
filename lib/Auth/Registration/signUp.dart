@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -14,6 +13,7 @@ import '../../utils/colors.dart';
 import '../../DrawerPages/privacy_policy/privacypolicy.dart';
 import '../../DrawerPages/terms&condition/terms_and_conditions.dart';
 import 'signup_draft.dart';
+import 'package:pristine_andaman_driver/utils/validators.dart';
 
 class SignUpScr extends StatefulWidget {
   final String? mobile;
@@ -311,25 +311,19 @@ class _SignUpScrState extends State<SignUpScr> {
                       // ── Name ─────────────────────────────────────────────
                       TextFormField(
                         controller: nameC,
+                        inputFormatters: Validators.nameInput,
                         decoration: _dec('Name', Icons.person),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty)
-                            return 'Please Enter Name';
-                          if (value.trim().length < 3)
-                            return 'Name must be at least 3 characters';
-                          if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(value.trim()))
-                            return 'Name must contain only letters';
-                          return null;
-                        },
+                        validator: Validators.name,
                       ),
                       const SizedBox(height: 8),
 
                       // ── Email ─────────────────────────────────────────────
                       TextFormField(
                         controller: emailC,
+                        inputFormatters: Validators.limit(100),
                         decoration: _dec('Email', Icons.email),
                         keyboardType: TextInputType.emailAddress,
-                        validator: validateEmail,
+                        validator: Validators.email,
                       ),
                       const SizedBox(height: 8),
 
@@ -377,100 +371,69 @@ class _SignUpScrState extends State<SignUpScr> {
 
                       // ── Mobile ────────────────────────────────────────────
                       TextFormField(
-                        maxLength: 10,
                         controller: mobilecontroller,
+                        inputFormatters: Validators.mobileInput,
                         keyboardType: TextInputType.number,
                         readOnly:
                             widget.mobile != null && widget.mobile!.isNotEmpty,
                         decoration:
                             _dec('Mobile Number', Icons.call, counterText: ''),
-                        validator: (value) {
-                          if (value!.isEmpty)
-                            return 'Please Enter Mobile Number';
-                          if (value.length < 10)
-                            return 'Please Enter Valid Mobile Number';
-                          return null;
-                        },
+                        validator: Validators.mobile,
                       ),
                       const SizedBox(height: 8),
 
                       // ── Emergency Contact 1 ───────────────────────────────
                       TextFormField(
-                        maxLength: 10,
                         controller: emergencycontactcontroller,
+                        inputFormatters: Validators.mobileInput,
                         keyboardType: TextInputType.number,
                         decoration: _dec(
                             'First Emergency Contact Number (Optional)',
                             Icons.mobile_friendly,
                             req: false,
                             counterText: ''),
-                        validator: (value) {
-                          if (value != null && value.isNotEmpty) {
-                            if (value.length < 10)
-                              return 'Please Enter Valid First Emergency Contact Number';
-                          }
-                          return null;
-                        },
+                        validator: (value) => Validators.emergencyMobile(value,
+                            own: mobilecontroller.text),
                       ),
                       const SizedBox(height: 8),
 
                       // ── Emergency Contact 2 ───────────────────────────────
                       TextFormField(
-                        maxLength: 10,
                         controller: emergencycontact2controller,
+                        inputFormatters: Validators.mobileInput,
                         keyboardType: TextInputType.number,
                         decoration: _dec(
                             'Second Emergency Contact Number (Optional)',
                             Icons.mobile_friendly,
                             req: false,
                             counterText: ''),
-                        validator: (value) {
-                          if (value != null && value.isNotEmpty) {
-                            if (value.length < 10)
-                              return 'Please Enter Valid Second Emergency Contact Number';
-                          }
-                          return null;
-                        },
+                        validator: (value) => Validators.emergencyMobile(value,
+                            own: mobilecontroller.text,
+                            other: emergencycontactcontroller.text),
                       ),
                       const SizedBox(height: 8),
 
                       // ── Emergency Email 1 ─────────────────────────────────
                       TextFormField(
                         controller: emergencyemailcontroller,
-                        keyboardType: TextInputType.text,
+                        inputFormatters: Validators.limit(100),
+                        keyboardType: TextInputType.emailAddress,
                         decoration: _dec('First Emergency Email (Optional)',
                             Icons.email_outlined,
                             req: false, counterText: ''),
-                        validator: (value) {
-                          if (value != null && value.isNotEmpty) {
-                            if (!value.contains('@'))
-                              return 'Email must contain @';
-                            if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
-                                .hasMatch(value))
-                              return 'Please enter valid Emergency email (example@gmail.com)';
-                          }
-                          return null;
-                        },
+                        validator: Validators.emergencyEmail,
                       ),
                       const SizedBox(height: 8),
 
                       // ── Emergency Email 2 ─────────────────────────────────
                       TextFormField(
                         controller: emergencyemail2controller,
-                        keyboardType: TextInputType.text,
+                        inputFormatters: Validators.limit(100),
+                        keyboardType: TextInputType.emailAddress,
                         decoration: _dec('Second Emergency Email (Optional)',
                             Icons.mark_email_read_outlined,
                             req: false, counterText: ''),
-                        validator: (value) {
-                          if (value != null && value.isNotEmpty) {
-                            if (!value.contains('@'))
-                              return 'Email must contain @';
-                            if (!RegExp(r'^[^@]+@[^@]+\.[a-zA-Z]{2,}$')
-                                .hasMatch(value))
-                              return 'Please enter valid Second Emergency email (example@gmail.com)';
-                          }
-                          return null;
-                        },
+                        validator: Validators.emergencyEmail,
                       ),
                       const SizedBox(height: 8),
 
@@ -564,11 +527,7 @@ class _SignUpScrState extends State<SignUpScr> {
                       TextFormField(
                         controller: ecperienceC,
                         keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter
-                              .digitsOnly, // sirf numbers
-                          LengthLimitingTextInputFormatter(2), // max 2 digits
-                        ],
+                        inputFormatters: Validators.digits(2),
                         decoration: _dec(
                           'Total Driving Experience',
                           Icons.data_exploration_rounded,
@@ -581,15 +540,7 @@ class _SignUpScrState extends State<SignUpScr> {
                             ),
                           ),
                         ),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return 'Please Enter Driving Experience';
-                          }
-                          if (int.tryParse(value)! > 99) {
-                            return 'Maximum allowed is 99 years';
-                          }
-                          return null;
-                        },
+                        validator: Validators.experience,
                       ),
                       const SizedBox(height: 8),
 
@@ -626,14 +577,7 @@ class _SignUpScrState extends State<SignUpScr> {
                         maxLength: 25,
                         textCapitalization: TextCapitalization.characters,
                         decoration: _dec('Licence Number', Icons.credit_card),
-                        validator: (value) {
-                          final number = normalizeLicenceNumber(value ?? '');
-                          if (number.isEmpty)
-                            return 'Please Enter Licence Number';
-                          if (!RegExp(r'^[A-Z0-9]+$').hasMatch(number))
-                            return 'Licence Number can contain only letters, numbers, spaces and hyphens';
-                          return null;
-                        },
+                        validator: Validators.licence,
                       ),
                       const SizedBox(height: 8),
 
@@ -981,15 +925,15 @@ class _SignUpScrState extends State<SignUpScr> {
         context,
         MaterialPageRoute(
           builder: (context) => AddressSignUpScreen(
-            name: nameC.text,
+            name: nameC.text.trim(),
             email: emailC.text.trim(),
             password: passwordC.text,
             signupToken: widget.signupToken,
             mobile: mobilecontroller.text.toString(),
-            contact: emergencycontactcontroller.text.toString(),
-            emergencycontact: emergencycontact2controller.text.toString(),
-            emergencyemail: emergencyemailcontroller.text.toString(),
-            emergencyemailmain: emergencyemail2controller.text.toString(),
+            contact: emergencycontactcontroller.text.trim(),
+            emergencycontact: emergencycontact2controller.text.trim(),
+            emergencyemail: emergencyemailcontroller.text.trim(),
+            emergencyemailmain: emergencyemail2controller.text.trim(),
             gender: _selectvehiclecat.toString(),
             experience: ecperienceC.text,
             adharf: adharfronImg!.path,
@@ -1215,6 +1159,8 @@ class _SignUpScrState extends State<SignUpScr> {
   Future<void> selectExpriyDate(BuildContext context) async {
     final DateTime? picked = await showDatePicker(
       context: context,
+      // Licences are valid for years: a calendar that opens on this month makes drivers pick a wrong, near date.
+      initialDatePickerMode: DatePickerMode.year,
       firstDate: DateTime.now(),
       lastDate: DateTime(2050),
       builder: (BuildContext context, Widget? child) {

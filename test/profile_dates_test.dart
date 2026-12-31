@@ -34,6 +34,22 @@ void main() {
     }
   });
 
+  test('a licence is expired from the day after its last valid day', () {
+    final now = DateTime(2026, 12, 31, 23, 59);
+    expect(licenceExpired('2026-12-30', now), true);
+    expect(licenceExpired('2026-12-31', now), false);
+    expect(licenceExpired('2035-01-01', now), false);
+  });
+
+  test('without a usable licence date nothing is called expired', () {
+    for (final value in [
+      null, '', 'null', 'abc', '0000-00-00', '0007-05-10', '1900-01-01' //
+    ]) {
+      expect(licenceExpired(value, DateTime(2026, 12, 31)), false,
+          reason: '$value');
+    }
+  });
+
   test('saving again and again never changes a date', () {
     for (var day = DateTime.utc(1940);
         day.year <= 2060;
