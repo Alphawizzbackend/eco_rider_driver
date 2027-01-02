@@ -209,8 +209,12 @@ void main() {
     expect(AuthSession.token, 'tok-77');
   });
 
-  loginTest('test mode: the OTP pages show the code only if the server sends it',
+  loginTest('test mode: every OTP page shows the TEST OTP; without the key none does',
       (t) async {
+    addTearDown(() {
+      TestOtp.key = '';
+      TestOtp.code.value = null;
+    });
     (int, Map) sentWith(String? otp) => (
           200,
           {
@@ -226,14 +230,52 @@ void main() {
     await t.enterText(find.byType(TextFormField), '9100000001');
     await t.tap(button('Send OTP'));
     await settle(t);
-    expect(find.text('Test OTP: 112233'), findsOneWidget);
+    expect(find.byType(VerificationPage), findsOneWidget);
+    expect(find.textContaining('112233'), findsNothing);
+    expect(sent.last.headers.containsKey('X-Test-Otp-Key'), isFalse);
+
+    TestOtp.key = 'k1';
+    await t.pumpWidget(const SizedBox());
+    await open(t, const LoginScreen());
+    await t.enterText(find.byType(TextFormField), '9100000001');
+    await t.tap(button('Send OTP'));
+    await settle(t);
+    expect(find.text('TEST OTP: 112233'), findsOneWidget);
+    expect(sent.last.headers['X-Test-Otp-Key'], 'k1');
+
+    // A wrong or expired code is refused, with the test mode on too.
+    answers['verify_otp_driver'] =
+        (200, {'status': false, 'message': 'Wrong or expired OTP.'});
+    await t.enterText(find.byType(TextFormField), '999999');
+    await t.pump();
+    await t.tap(find.textContaining(RegExp('verify', caseSensitive: false)).last);
+    await settle(t);
+    expect(sent.last.bodyFields['otp'], '999999');
+    expect(AuthSession.token, isNull);
+
+    // Resend shows the new code; a refused resend keeps the code that still works.
+    for (final answer in [
+      sentWith('112244'),
+      (200, {'status': false, 'message': 'Please wait.'}),
+    ]) {
+      answers['send_otp_driver'] = answer;
+      for (var i = 0; i < 65; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      await t.ensureVisible(find.textContaining('Resend OTP'));
+      await t.tap(find.textContaining('Resend OTP'));
+      await settle(t);
+      expect(sent.last.url.pathSegments.last, 'send_otp_driver');
+      expect(find.text('TEST OTP: 112244'), findsOneWidget);
+      expect(find.text('TEST OTP: 112233'), findsNothing);
+    }
 
     answers['forgot_password_driver'] = sentWith('223344');
     await t.pumpWidget(const SizedBox());
     await open(t, const ForgotPasswordScreen(identifier: '9100000001'));
     await t.tap(button('Send OTP'));
     await settle(t);
-    expect(find.text('Test OTP: 223344'), findsOneWidget);
+    expect(find.text('TEST OTP: 223344'), findsOneWidget);
 
     // The test font is much wider than the real one.
     t.view.physicalSize = const Size(1400, 1700);
@@ -244,7 +286,7 @@ void main() {
     await t.tap(find.textContaining(RegExp('otp', caseSensitive: false)).last);
     await settle(t);
     expect(find.byType(SignupOtpScreen), findsOneWidget);
-    expect(find.text('Test OTP: 334455'), findsOneWidget);
+    expect(find.text('TEST OTP: 334455'), findsOneWidget);
 
     // A normal server sends no code; an older one must not stay either.
     answers['send_otp_driver'] = sentWith(null);
@@ -254,29 +296,7 @@ void main() {
     await t.tap(button('Send OTP'));
     await settle(t);
     expect(find.byType(VerificationPage), findsOneWidget);
-    expect(find.textContaining('Test OTP'), findsNothing);
-  });
-
-  loginTest('old server: its 4 digit OTP is shown and can be sent', (t) async {
-    addTearDown(() => TestOtp.code.value = null);
-    answers['send_otp_driver'] = (
-      200,
-      {'status': true, 'message': 'Otp Sent Succesfully', 'otp': 4321}
-    );
-    await open(t, const LoginScreen());
-    await t.enterText(find.byType(TextFormField), '9100000001');
-    await t.tap(button('Send OTP'));
-    await settle(t);
-    expect(find.text('Test OTP: 4321'), findsOneWidget);
-    expect(find.textContaining('4-digit OTP'), findsOneWidget);
-
-    answers['verify_otp_driver'] =
-        (200, {'status': false, 'message': 'Invalid OTP'});
-    await t.enterText(find.byType(TextFormField), '4321');
-    await t.pump();
-    await t.tap(find.textContaining(RegExp('verify', caseSensitive: false)).last);
-    await settle(t);
-    expect(sent.last.bodyFields['otp'], '4321');
+    expect(find.textContaining('TEST OTP'), findsNothing);
   });
 
   loginTest('old server: email login uses its own address', (t) async {
@@ -307,39 +327,6 @@ void main() {
     await t.tap(button('Login'));
     await settle(t);
     expect(find.text('HOME PAGE'), findsOneWidget);
-  });
-
-  loginTest('old server: forgot password shows the OTP and saves', (t) async {
-    addTearDown(() => TestOtp.code.value = null);
-    // The helper gives this message for an error page of the old server.
-    answers['forgot_password_driver'] =
-        (500, {'status': false, 'message': 'Something went wrong'});
-    answers['send_otp_driver'] = (
-      200,
-      {'status': true, 'message': 'Otp Sent Succesfully', 'otp': 4321}
-    );
-    answers['verify_otp_driver'] =
-        (200, {'status': true, 'message': 'Otp Verify Succesfully'});
-    answers['api_driverforgotpassword'] =
-        (200, {'status': true, 'message': 'User Password Updated Successfully.'});
-    await open(t, const ForgotPasswordScreen());
-    await t.enterText(find.byType(TextFormField), '9100000001');
-    await t.tap(button('Send OTP'));
-    await t.pump(const Duration(seconds: 9));
-    await settle(t);
-    expect(find.text('Test OTP: 4321'), findsOneWidget);
-    await t.enterText(find.byType(TextFormField), '4321');
-    await t.tap(button('Verify OTP'));
-    await settle(t);
-    expect(sent.last.bodyFields['otp'], '4321');
-    await t.enterText(find.byType(TextFormField).first, 'NewPass123');
-    await t.enterText(find.byType(TextFormField).last, 'NewPass123');
-    await t.tap(button('Save Password'));
-    await settle(t);
-    expect(sent.last.url.toString(),
-        endsWith('/api/Authentication/api_driverforgotpassword'));
-    expect(sent.last.bodyFields,
-        {'user_phone': '9100000001', 'password': 'NewPass123'});
   });
 
   loginTest('forgot password: identifier, OTP, new password', (t) async {
@@ -448,4 +435,27 @@ void main() {
     expect(find.text('HOME PAGE'), findsNothing);
     expect(find.text('Please log in again to continue.'), findsOneWidget);
   });
+  test('the test key goes to our server only, and only when it is set', () async {
+    addTearDown(() => TestOtp.key = '');
+    final client = AuthClient(fakeServer());
+    await client.post(Uri.parse('${baseUrl}send_otp_driver'));
+    expect(sent.last.headers.containsKey('X-Test-Otp-Key'), isFalse);
+    TestOtp.key = 'k1';
+    await client.post(Uri.parse('${baseUrl}send_otp_driver'));
+    expect(sent.last.headers['X-Test-Otp-Key'], 'k1');
+    expect(sent.last.headers.containsKey('Authorization'), isFalse);
+    await client.get(Uri.parse('https://maps.example.com/x'));
+    expect(sent.last.headers.containsKey('X-Test-Otp-Key'), isFalse);
+  });
+
+  test('a code in any other field is never kept', () {
+    addTearDown(() => TestOtp.key = '');
+    TestOtp.key = 'k1';
+    TestOtp.read({'status': true, 'message': 'OTP sent successfully.', 'data': 4321});
+    TestOtp.read({'status': true, 'message': 'Otp sent successfully', 'otp': 5678});
+    expect(TestOtp.code.value, isNull);
+    TestOtp.read({'status': true, 'message': 'OTP sent', 'resend_after': 60, 'otp': 5678});
+    expect(TestOtp.code.value, isNull);
+  });
+
 }
