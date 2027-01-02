@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'common.dart';
 import 'constant.dart';
+import 'test_otp.dart';
 
 /// The login token of the driver. Both login methods give the same kind of token.
 /// It is kept in the secure storage of the phone, never in the normal settings.
@@ -83,6 +84,9 @@ class AuthClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (TestOtp.enabled && request.url.toString().startsWith(serverRoot)) {
+      request.headers['X-Test-Otp-Key'] = TestOtp.key;
+    }
     final token = AuthSession.token;
     if (token == null) return _inner.send(request);
     final attach = request.url.toString().startsWith(serverRoot) &&
